@@ -39,7 +39,7 @@ function boot(hash) {
   };
   sandbox.window=sandbox;
   vm.createContext(sandbox);
-  for(const name of ['content.js','curriculum.js','scenario-courses.js','quality-core.js','workflow-content.js','workflow-core.js','core.js','assets/vendor/marked.umd.js','markdown.js','workflow.js','tutor-content.js','tutor-courses-office.js','tutor-courses-analysis.js','tutor-courses-skills.js','tutor-catalog.js','tutor-provider.js','tutor.js']) vm.runInContext(source(name),sandbox,{filename:name});
+  for(const name of ['content.js','curriculum.js','scenario-courses.js','quality-core.js','workflow-content.js','workflow-core.js','core.js','assets/vendor/marked.umd.js','markdown.js','workflow.js','tutor-content.js','tutor-courses-office.js','tutor-courses-analysis.js','tutor-courses-skills.js','tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','course-library.js','tutor-catalog.js','tutor-provider.js','tutor.js','course-library-ui.js']) vm.runInContext(source(name),sandbox,{filename:name});
   vm.runInContext(String.raw`
     var initial = AgentLearningCore.createState(AgentCourseContent);
     initial.tasks.meeting.mode='practice';
@@ -57,7 +57,9 @@ function boot(hash) {
     state:()=>appContext.getState(),
     render(route){sandbox.location.hash=route;for(const handler of windowEvents.hashchange||[])handler();},
     storage(value){for(const handler of windowEvents.storage||[])handler({key:'qicheng.agent-academy.v1',newValue:JSON.stringify(value)});},
+    tutorStorage(course,value){const key='qicheng.tutor.'+course.id+'.chat.v1',newValue=JSON.stringify(value);store.set(key,newValue);for(const handler of windowEvents.storage||[])handler({key,newValue});},
     async click(action,id='meeting'){for(const handler of documentEvents.click||[])await handler({target:{closest:()=>({dataset:{action,id,mode:'practice',step:'2',index:'0'}})}});},
+    async library(action,extra={}){for(const handler of documentEvents.click||[])await handler({target:{closest:selector=>selector==='[data-library-action]'?{dataset:{libraryAction:action,...extra},setAttribute(){}}:null}});},
     async input(target){for(const handler of documentEvents.input||[])await handler({target});},
     async change(target){for(const handler of documentEvents.change||[])await handler({target});}
   };
@@ -157,7 +159,7 @@ function boot(hash) {
   assert.match(catalog,/AI 教练课[\s\S]*开始上课[\s\S]*自主学习/);
   assert.match(catalog,/href="#\/tutor\/meeting"/);
   assert.doesNotMatch(catalog,/id="tutor-input"/);
-  assert.equal((catalog.match(/class="tutor-course-card /g)||[]).length,11);
+  assert.equal((catalog.match(/class="tutor-course-card /g)||[]).length,30);
   for(const course of app.sandbox.AcademyTutorCatalog) {
     assert.ok(catalog.includes('href="#/tutor/'+course.slug+'"'));
     app.render('#/tutor/'+course.slug);
@@ -175,5 +177,66 @@ function boot(hash) {
   assert.equal(JSON.stringify(app.state()),savedBeforeTutor);
   app.render('#/settings');
   assert.match(app.nodes.get('#main').innerHTML,/23 节短课 · 12 个任务包/);
+  app.render('#/route');
+  await app.library('intent',{intent:'life'});
+  assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,15);
+  assert.match(app.nodes.get('#course-center').innerHTML,/weekend-trip/);
+  assert.doesNotMatch(app.nodes.get('#course-center').innerHTML,/href="#\/tutor\/meeting"/);
+  await app.library('path',{path:'learning'});
+  assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,6,'a cross-domain path clears the previous life intent');
+  assert.match(app.nodes.get('#course-center').innerHTML,/href="#\/tutor\/prompt-testing"/);
+  await app.library('clear');
+  await app.input({id:'course-search',value:'行李',nextElementSibling:null});
+  assert.match(app.nodes.get('#course-results').innerHTML,/packing-list/);
+  assert.equal((app.nodes.get('#course-results').innerHTML.match(/class="tutor-course-card /g)||[]).length,1);
+  await app.input({id:'course-search',value:'<script>不存在的课程</script>',nextElementSibling:null});
+  assert.match(app.nodes.get('#course-results').innerHTML,/暂时没有匹配/);
+  await app.library('clear');
+  await app.library('favorite',{slug:'weekly-menu'});
+  await app.change({id:'course-status',value:'favorites'});
+  assert.equal((app.nodes.get('#course-results').innerHTML.match(/class="tutor-course-card /g)||[]).length,1);
+  assert.match(app.nodes.get('#course-results').innerHTML,/weekly-menu/);
+  await app.click('export');
+  const backup=JSON.parse(await app.files.at(-1).text());
+  assert.equal(backup.version,3);
+  assert.deepEqual(backup.courseLibrary.favorites,['weekly-menu']);
+  assert.equal(Object.hasOwn(backup,'tutorChats'),true);
+  assert.equal(JSON.stringify(backup).includes('baseUrl'),false,'model configuration never enters the learning backup');
+  const course=app.sandbox.AcademyTutorCatalog.find(item=>item.slug==='weekly-menu');
+  const record={phase:'guided',messages:[{role:'assistant',source:'lesson',text:course.chat.opening.text},{role:'user',phase:'check',text:'我会先核对食材和限制。'}],actions:JSON.parse(JSON.stringify(course.chat.phaseActions('guided')))};
+  const restored={...backup,tutorChats:{'weekly-menu':record},courseLibrary:{intent:'life',interests:['travel'],favorites:['packing-list']}};
+  await app.change({id:'backup-file',files:[{size:2000,text:async()=>JSON.stringify(restored)}]});
+  assert.match(app.nodes.get('#app-dialog').innerHTML,/教练课对话 \/ 收藏/);
+  await app.click('restore-backup');
+  app.render('#/tutor/weekly-menu');
+  assert.match(app.nodes.get('#main').innerHTML,/我会先核对食材和限制/,'restored chat is loaded by the lazy tutor instance');
+  app.render('#/artifacts');
+  assert.match(app.nodes.get('#main').innerHTML,/工作与生活的教练课记录/);
+  await app.click('export');
+  const roundTrip=JSON.parse(await app.files.at(-1).text());
+  assert.deepEqual(roundTrip.tutorChats['weekly-menu'],record);
+  assert.deepEqual(roundTrip.courseLibrary,restored.courseLibrary);
+  const oldBackup={app:'qicheng-agent-academy',version:2,state:backup.state};
+  await app.change({id:'backup-file',files:[{size:2000,text:async()=>JSON.stringify(oldBackup)}]});
+  assert.match(app.nodes.get('#app-dialog').innerHTML,/现有教练课对话和收藏会保留/);
+  await app.click('restore-backup');
+  await app.click('export');
+  const afterOld=JSON.parse(await app.files.at(-1).text());
+  assert.deepEqual(afterOld.tutorChats,roundTrip.tutorChats);
+  assert.deepEqual(afterOld.courseLibrary,roundTrip.courseLibrary);
+  await app.change({id:'backup-file',files:[{size:2000,text:async()=>JSON.stringify({...restored,tutorChats:{'weekly-menu':{...record,phase:'invalid'}}})}]});
+  await app.click('restore-backup');
+  await app.click('export');
+  assert.deepEqual(JSON.parse(await app.files.at(-1).text()).tutorChats,roundTrip.tutorChats,'invalid tutor data cannot partially replace existing records');
+  app.render('#/tutor/weekly-menu');
+  app.nodes.get('#tutor-input').value='尚未发送的本地输入';
+  const remoteChat={...record,phase:'complete',actions:[],updatedAt:'2026-11-30T14:00:00.000Z',messages:[...record.messages,{role:'user',phase:'independent',text:'另一标签页刚完成的独立菜单与采购清单。'}]};
+  app.tutorStorage(course,remoteChat);
+  assert.equal(app.nodes.get('#tutor-input').value,'尚未发送的本地输入');
+  assert.match(app.nodes.get('#main').innerHTML,/另一标签页刚完成的独立菜单/);
+  app.render('#/artifacts');
+  await app.click('export');
+  const afterRemote=JSON.parse(await app.files.at(-1).text());
+  assert.equal(afterRemote.tutorChats['weekly-menu'].phase,'complete','a same-course remote update cannot remain hidden behind a stale tutor instance');
   console.log('PASS: old bookmarks and history use protected step routing, retired editors cannot write, original records and downloads remain intact.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

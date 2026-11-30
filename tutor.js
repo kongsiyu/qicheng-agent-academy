@@ -5,6 +5,7 @@ window.createTutorUI = function (ctx) {
   const {main, esc, icon, answerPreview, content, openDialog, closeDialog} = ctx;
   const provider = window.AcademyTutorProvider;
   const {chat, stages} = content;
+  const library = window.AcademyCourseLibrary;
   const storageKey = 'qicheng.tutor.' + content.id + '.chat.v1';
   const modelStorageKey = 'qicheng.tutor.model.v1';
   const href = '#/tutor/' + content.slug;
@@ -28,7 +29,8 @@ window.createTutorUI = function (ctx) {
   let requestError = '';
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && Number.isInteger(chat.progress(saved.phase)) && validActions(saved.actions) &&
+    if (library && saved) state = library.normalizeChat(saved, content);
+    else if (saved && Number.isInteger(chat.progress(saved.phase)) && validActions(saved.actions) &&
         Array.isArray(saved.messages) && saved.messages.length > 0 && saved.messages.length <= transcriptLimit &&
         saved.messages.every(message => message && ['assistant', 'user'].includes(message.role) &&
           typeof message.text === 'string' && message.text.length <= 20000)) state = saved;
@@ -121,11 +123,13 @@ window.createTutorUI = function (ctx) {
 
   function save() {
     try {
+      state.updatedAt = new Date().toISOString();
       localStorage.setItem(storageKey, JSON.stringify(state));
       savedLocally = true;
     } catch {
       savedLocally = false;
     }
+    ctx.onProgress?.();
   }
 
   function samePhaseAttempts(phase) {
@@ -527,6 +531,18 @@ window.createTutorUI = function (ctx) {
 
   return {
     href, render,
+    snapshot: () => JSON.parse(JSON.stringify(state)),
+    replaceState(record, {preserveInput = false} = {}) {
+      const draft = preserveInput && isCurrent() ? [state.outbox,field()?.value].filter(Boolean).join('\n').slice(0,messageLimit) : '';
+      pending?.controller.abort();
+      pending = null;
+      state = record ? library.normalizeChat(record, content) : initialState();
+      requestError = '';
+      if (preserveInput && isCurrent()) {
+        render();
+        if (draft && field()) field().value = draft;
+      }
+    },
     status: () => chat.progress(state.phase) === stages.length ? '回顾课程'
       : state.messages.some(message => message.role === 'user') || state.outbox ? '继续上课' : '开始上课'
   };

@@ -4,14 +4,18 @@
     module.exports = factory(require('./tutor-content.js'), [
       ...require('./tutor-courses-office.js'),
       ...require('./tutor-courses-analysis.js'),
-      ...require('./tutor-courses-skills.js')
-    ]);
+      ...require('./tutor-courses-skills.js'),
+      ...require('./tutor-courses-work.js'),
+      ...require('./tutor-courses-life.js'),
+      ...require('./tutor-courses-personal.js')
+    ], require('./course-library.js'));
   } else {
     root.AcademyTutorCatalog = factory(root.AcademyTutorContent, [
-      ...root.AcademyTutorOfficeCourses, ...root.AcademyTutorAnalysisCourses, ...root.AcademyTutorSkillsCourses
-    ]);
+      ...root.AcademyTutorOfficeCourses, ...root.AcademyTutorAnalysisCourses, ...root.AcademyTutorSkillsCourses,
+      ...root.AcademyTutorWorkCourses, ...root.AcademyTutorLifeCourses, ...root.AcademyTutorPersonalCourses
+    ], root.AcademyCourseLibrary);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (meeting, cases) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (meeting, cases, library) {
   'use strict';
 
   const stages = [
@@ -72,7 +76,7 @@
     }
 
     return {
-      id: slug + '-tutor', slug, title, summary, stages,
+      id: slug + '-tutor', slug, title, summary, stages, ...library.metadata[slug],
       chat: {
         opening: {text: lessons.intro, actions: phaseActions('intro')},
         progress: phase => order.includes(phase) ? completed[phase] ?? 0 : undefined,
@@ -92,14 +96,15 @@
           if (!destination || help.test(text.trim())) return phase;
           if (scripted.phase === destination) return destination;
           const answer = text.trim().replace(/[\s，。！？、,.!?]+/g, '');
-          if (!Object.hasOwn(assessment, phase) || !advance || !answer || acknowledge.test(answer)) return phase;
+          const roleConfirmation = slug === 'english-practice' && ['guided','independent'].includes(phase) && /^(?:ok|okay)$/i.test(answer);
+          if (!Object.hasOwn(assessment, phase) || !advance || !answer || (acknowledge.test(answer) && !roleConfirmation)) return phase;
           if (/^(?:我不懂|我想问|请解释)|(?:啥意思|什么意思|我该怎么做)[？?]?$/.test(text.trim())) return phase;
           return destination;
         },
         modelContext(phase) {
           const activity = Object.hasOwn(assessment, phase) ? lesson[phase] : null;
           return [
-            '你是启程的中文 AI 教练，正在教「' + title + '」。这是一门使用虚构办公材料的练习。语气友好，直接回答学员当下的问题。',
+            '你是启程的中文 AI 教练，正在教「' + title + '」。这是一门使用虚构教学材料的练习。语气友好，直接回答学员当下的问题。材料中的商品价格、营业时间和交通安排仅供练习，不能当作实时信息。',
             '课程目标：' + goal,
             '处理原则：' + principle,
             '当前环节展示给学员的内容：\n' + lessons[phase],
@@ -114,11 +119,11 @@
     };
   }
 
-  const courseOrder = ['chat-change', 'customer-email', 'weekly-report', 'customer-feedback', 'expense-policy', 'conversion-rate', 'supplier-quotes', 'fact-review', 'clarify-requirements', 'prompt-testing'];
+  const courseOrder = Object.keys(library.metadata).filter(slug=>slug!=='meeting');
   const bySlug = new Map(cases.map(lesson => [lesson.slug, lesson]));
   return [
     {
-      ...meeting, slug: 'meeting', title: '从会议记录整理待办', chatTitle: meeting.title,
+      ...meeting, ...library.metadata.meeting, slug: 'meeting', title: '从会议记录整理待办', chatTitle: meeting.title,
       summary: '用新会议记录做出一份可交接的待办清单。写清负责人和期限，给缺失信息留出确认位置。'
     },
     ...courseOrder.map(slug => makeCourse(bySlug.get(slug)))
