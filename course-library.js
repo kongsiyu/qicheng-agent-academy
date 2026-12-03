@@ -9,13 +9,14 @@
   const topics = {
     office: '办公与表达', analysis: '数据与调研', business: '运营与项目', method: '协作方法',
     everyday: '生活与消费', travel: '旅行与出行', learning: '学习与成长',
-    creative: '创作与兴趣', family: '家庭与沟通', personal: '个人知识与助手'
+    creative: '创作与兴趣', family: '家庭与沟通', personal: '个人知识与助手',
+    visual: '图片与视觉', media: '音频与视频', people: '销售客服与团队', automation: '助手与工作流'
   };
   const intents = [
     {id: 'work', title: '工作提效', description: '从办公、数据和业务任务开始。', slug: 'meeting'},
     {id: 'life', title: '日常生活', description: '安排菜单、挑选商品、规划旅行。', slug: 'weekly-menu'},
     {id: 'learn', title: '学习成长', description: '做学习计划，读书，练习英语。', slug: 'learning-plan'},
-    {id: 'create', title: '创作作品', description: '写邀请函、生活分镜和实用指南。', slug: 'birthday-invite'}
+    {id: 'create', title: '创作作品', description: '从图片、音视频到故事和个人网页。', slug: 'birthday-invite'}
   ];
   const rows = [
     ['meeting','work','office',20,'入门','一份有依据的会议待办'],
@@ -47,24 +48,60 @@
     ['family-gathering','life','family',20,'入门','一份有分工和准备时间的聚会计划'],
     ['family-tech-guide','life','family',20,'入门','一份家人能逐步照做的操作指南'],
     ['personal-knowledge','life','personal',25,'进阶','一套可以找回资料的整理规则'],
-    ['personal-routine-assistant','life','personal',25,'进阶','一份经过异常测试的个人助手规则']
+    ['personal-routine-assistant','life','personal',25,'进阶','一份经过异常测试的个人助手规则'],
+    ['data-join','work','analysis',25,'进阶','一张保留未匹配记录的多表汇总'],
+    ['chart-choice','work','analysis',20,'入门','一份图表选择与刻度核查说明'],
+    ['survey-design','work','analysis',25,'进阶','一份中立且便于统计的小问卷'],
+    ['interview-guide','work','analysis',25,'进阶','一份围绕真实经历的访谈提纲'],
+    ['sales-discovery','work','people',25,'进阶','一份区分需求与承诺的销售交接单'],
+    ['support-triage','work','people',25,'进阶','一份有依据和升级条件的工单分流表'],
+    ['onboarding-pack','work','people',20,'入门','一份可找到资料和求助对象的入职导航'],
+    ['training-session','work','people',25,'进阶','一份目标、活动与检查对应的培训安排'],
+    ['project-risk','work','business',25,'进阶','一份含触发条件和响应的风险清单'],
+    ['budget-variance','work','analysis',25,'进阶','一份区分差异与原因的预算分析'],
+    ['product-image-brief','work','visual',25,'进阶','一份保留商品事实的出图与改图说明'],
+    ['campaign-poster','work','visual',25,'进阶','一份信息层级清楚的宣传海报方案'],
+    ['presentation-story','work','business',25,'进阶','一份围绕待决事项的汇报页稿'],
+    ['podcast-edit-plan','work','media',25,'进阶','一份保留原意的访谈剪辑单'],
+    ['feedback-workflow-design','work','automation',30,'进阶','一份包含审核和异常分支的工作流方案'],
+    ['photo-selection','life','visual',20,'入门','一份有故事顺序的照片选片单'],
+    ['image-edit-brief','life','visual',20,'入门','一份局部改图指令与前后核对表'],
+    ['memory-album','life','visual',25,'进阶','一份保留来源与时间缺口的相册页稿'],
+    ['voiceover-script','life','media',20,'入门','一份有停顿和试读要求的配音稿'],
+    ['subtitle-repair','life','media',25,'进阶','一份保留原意且时码有效的字幕修订稿'],
+    ['story-picture-book','life','creative',25,'进阶','一份角色一致且故事完整的绘本分镜'],
+    ['hobby-practice','life','creative',20,'入门','一份经过反馈修改的兴趣练习作品'],
+    ['concept-explainer','life','learning',20,'入门','一份说明适用边界的概念解释'],
+    ['move-plan','life','everyday',25,'进阶','一份考虑依赖和缓冲的搬家行动表'],
+    ['secondhand-listing','life','everyday',20,'入门','一份如实说明状态和瑕疵的闲置描述'],
+    ['travel-journal','life','travel',20,'入门','一段区分事实与想象的旅行手记'],
+    ['family-interview','life','family',25,'进阶','一份保留时间不确定性的家庭采访提纲'],
+    ['language-roleplay','life','learning',25,'进阶','一段本人完成并修订的出行英语对话'],
+    ['personal-webpage','life','creative',25,'进阶','一份有明确联系入口的个人网页稿'],
+    ['notes-review','life','personal',20,'入门','一份包含检索练习和错题重练的复习包']
   ];
-  const metadata = Object.fromEntries(rows.map(([slug, domain, topic, minutes, level, outcome]) =>
-    [slug, {domain, topic, minutes, level, outcome, version: 1, reviewedAt: '2026-11-30'}]));
+  const metadata = Object.fromEntries(rows.map(([slug, domain, topic, minutes, level, outcome], index) =>
+    [slug, {domain, topic, minutes, level, outcome, version: 1, reviewedAt: index<30?'2026-11-30':'2026-12-03'}]));
   const paths = [
     {id:'office', title:'把办公小事做好', description:'通知、邮件、待办和周报，从清楚表达开始。', domain:'work', slugs:['clarify-requirements','meeting','chat-change','customer-email','weekly-report','fact-review']},
     {id:'analysis', title:'把资料变成判断依据', description:'整理数据，统一口径，再提出有依据的建议。', domain:'work', slugs:['table-cleanup','conversion-rate','supplier-quotes','customer-feedback','research-brief','fact-review']},
     {id:'business', title:'推进一次业务任务', description:'从需求到内容安排和验收，练习跨步骤协作。', domain:'work', slugs:['clarify-requirements','customer-feedback','research-brief','marketing-calendar','project-acceptance','prompt-testing']},
     {id:'everyday', title:'让日常安排轻松一点', description:'把预算、食材、时间和家人的需要一起考虑。', domain:'life', slugs:['purchase-compare','home-budget','weekly-menu','family-gathering','weekend-trip','packing-list']},
     {id:'learning', title:'建立自己的学习方法', description:'从目标和练习开始，形成能回看的个人资料。', domain:'life', slugs:['learning-plan','reading-notes','english-practice','personal-knowledge','personal-routine-assistant','prompt-testing']},
-    {id:'creative', title:'完成一份生活作品', description:'从邀请文案和分镜开始，再让作品适合实际使用。', domain:'life', slugs:['birthday-invite','life-video-storyboard','family-tech-guide','family-gathering','travel-plan-b','personal-knowledge']}
+    {id:'creative', title:'完成一份生活作品', description:'从邀请文案和分镜开始，再让作品适合实际使用。', domain:'life', slugs:['birthday-invite','life-video-storyboard','family-tech-guide','family-gathering','travel-plan-b','personal-knowledge']},
+    {id:'research', title:'做好一次用户调研', description:'先问对问题，再整合材料和表达结论。', domain:'work', slugs:['clarify-requirements','survey-design','interview-guide','customer-feedback','research-brief','presentation-story']},
+    {id:'service', title:'接好一次客户与团队任务', description:'访谈、分流、交接和培训都能回到明确依据。', domain:'work', slugs:['sales-discovery','support-triage','customer-email','onboarding-pack','training-session','feedback-workflow-design']},
+    {id:'visual-content', title:'做一套有依据的视觉内容', description:'先保留商品事实，再安排画面、文案和汇报。', domain:'work', slugs:['product-image-brief','campaign-poster','chart-choice','presentation-story','marketing-calendar','fact-review']},
+    {id:'audio-video', title:'从素材到音视频作品', description:'排故事顺序，练配音和字幕，再核对剪辑是否改意。', domain:'life', slugs:['photo-selection','life-video-storyboard','voiceover-script','subtitle-repair','podcast-edit-plan','travel-journal']},
+    {id:'family-memory', title:'整理一份家庭记忆', description:'采访、选片、编排和局部修图，保留真实与不确定。', domain:'life', slugs:['family-interview','photo-selection','memory-album','image-edit-brief','story-picture-book','personal-knowledge']},
+    {id:'personal-project', title:'完成自己的兴趣小项目', description:'练习、解释、复习和展示，做出能继续完善的作品。', domain:'life', slugs:['hobby-practice','concept-explainer','notes-review','language-roleplay','story-picture-book','personal-webpage']}
   ];
   const blankPreferences = () => ({intent:'all', interests:[], favorites:[]});
   function normalizePreferences(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
         Object.keys(raw).some(key => !['intent','interests','favorites'].includes(key)) ||
         !['all',...intents.map(item=>item.id)].includes(raw.intent) ||
-        !Array.isArray(raw.interests) || raw.interests.length > 10 ||
+        !Array.isArray(raw.interests) || raw.interests.length > Object.keys(topics).length ||
         raw.interests.some(id=>!Object.hasOwn(topics,id)) ||
         !Array.isArray(raw.favorites) || raw.favorites.length > rows.length ||
         raw.favorites.some(slug=>!Object.hasOwn(metadata,slug))) throw new Error('课程偏好或收藏无效');
@@ -73,7 +110,7 @@
   function matchesIntent(course, intent) {
     return !intent || intent === 'all' || (intent === 'work' || intent === 'life' ? course.domain === intent
       : intent === 'learn' ? ['learning','personal'].includes(course.topic)
-      : intent === 'create' ? ['creative','family'].includes(course.topic) : false);
+      : intent === 'create' ? ['creative','family','visual','media'].includes(course.topic) : false);
   }
   function filterCourses(courses, filters = {}, preferences = blankPreferences(), records = {}) {
     const path = paths.find(item=>item.id===filters.path);

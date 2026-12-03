@@ -28,7 +28,7 @@ function eventStream(wire) {
 
 test('loads course-specific materials and supports every new course progression', async () => {
   const newCourses = catalog.filter(course => course.slug !== 'meeting');
-  assert.equal(newCourses.length, 29);
+  assert.equal(newCourses.length, 59);
   assert.equal(new Set(catalog.map(course => course.id)).size, catalog.length);
   for (const course of newCourses) {
     const {chat} = course;

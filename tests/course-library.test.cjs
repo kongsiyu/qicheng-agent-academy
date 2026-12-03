@@ -3,13 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const L = require('../course-library.js');
 const courses = require('../tutor-catalog.js');
-const authored = ['office','analysis','skills','work','life','personal'].flatMap(name=>require('../tutor-courses-'+name+'.js'));
+const authored = ['office','analysis','skills','work','life','personal','work-next','media','life-next'].flatMap(name=>require('../tutor-courses-'+name+'.js'));
 
-assert.equal(courses.length,30);
-assert.equal(courses.filter(course=>course.domain==='work').length,15);
-assert.equal(courses.filter(course=>course.domain==='life').length,15);
-assert.equal(new Set(courses.map(course=>course.slug)).size,30);
-assert.equal(new Set(courses.map(course=>course.id)).size,30);
+assert.equal(courses.length,60);
+assert.equal(courses.filter(course=>course.domain==='work').length,30);
+assert.equal(courses.filter(course=>course.domain==='life').length,30);
+assert.equal(new Set(courses.map(course=>course.slug)).size,60);
+assert.equal(new Set(courses.map(course=>course.id)).size,60);
 for (const course of courses) {
   assert.ok(L.metadata[course.slug]);
   assert.ok(L.topics[course.topic]);
@@ -27,12 +27,12 @@ for (const course of authored) {
   assert.notEqual(course.independent.source,course.guided.source);
 }
 const preferences=L.blankPreferences();
-assert.equal(L.filterCourses(courses,{intent:'life'},preferences).length,15);
-assert.equal(L.filterCourses(courses,{intent:'work'},preferences).length,15);
+assert.equal(L.filterCourses(courses,{intent:'life'},preferences).length,30);
+assert.equal(L.filterCourses(courses,{intent:'work'},preferences).length,30);
 assert.equal(L.filterCourses(courses,{query:'旅行'},preferences).some(course=>course.slug==='weekend-trip'),true);
 assert.equal(L.filterCourses(courses,{query:'不存在的课程'},preferences).length,0);
 assert.equal(L.filterCourses(courses,{intent:'learn'},preferences).some(course=>course.slug==='english-practice'),true);
-assert.ok(L.filterCourses(courses,{intent:'create'},preferences).every(course=>['creative','family'].includes(course.topic)));
+assert.ok(L.filterCourses(courses,{intent:'create'},preferences).every(course=>['creative','family','visual','media'].includes(course.topic)));
 assert.ok(L.filterCourses(courses,{minutes:'15'},preferences).every(course=>course.minutes<=15));
 assert.ok(L.filterCourses(courses,{level:'进阶'},preferences).every(course=>course.level==='进阶'));
 for (const learningPath of L.paths) {
@@ -78,10 +78,10 @@ L.replaceStorage(storage,[['state','new state'],['chat',null]]);
 assert.deepEqual([...original],[['state','new state']]);
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
-for (const name of ['tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','course-library.js','course-library-ui.js']) {
+for (const name of ['tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','tutor-courses-work-next.js','tutor-courses-media.js','tutor-courses-life-next.js','course-library.js','course-library-ui.js','course-works.js','course-works-ui.js']) {
   assert.ok(html.includes('src="./'+name+'"'));
   assert.ok(sw.includes("'./"+name+"'"));
 }
 assert.ok(html.indexOf('./course-library.js')<html.indexOf('./tutor-catalog.js'));
 assert.ok(html.indexOf('./course-library-ui.js')<html.indexOf('./app.js'));
-console.log('PASS: 30 authored courses, discovery, routes, recommendations, old chat migration, strict backups and quota rollback.');
+console.log('PASS: 60 authored courses, discovery, routes, recommendations, old chat migration, strict backups and quota rollback.');

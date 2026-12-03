@@ -266,6 +266,8 @@ window.createTutorUI = function (ctx) {
             <summary><span>课程大纲</span><span class="tutor-current-lesson">${esc(currentLesson())}</span></summary>
             <div class="tutor-progress">${progressMarkup()}</div>
             <ol class="tutor-stages">${stagesMarkup()}</ol>
+            <a class="button secondary small tutor-work-link" href="#/works/${content.slug}">保存自己的作品 ${icon('folder')}</a>
+            <p class="field-hint">文字、图片、音频或短视频，都可以留在作品区。</p>
             <button type="button" class="tutor-restart" data-tutor-action="restart">重新开始</button>
           </details>
         </aside>

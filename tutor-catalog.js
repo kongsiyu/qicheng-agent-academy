@@ -7,12 +7,16 @@
       ...require('./tutor-courses-skills.js'),
       ...require('./tutor-courses-work.js'),
       ...require('./tutor-courses-life.js'),
-      ...require('./tutor-courses-personal.js')
+      ...require('./tutor-courses-personal.js'),
+      ...require('./tutor-courses-work-next.js'),
+      ...require('./tutor-courses-media.js'),
+      ...require('./tutor-courses-life-next.js')
     ], require('./course-library.js'));
   } else {
     root.AcademyTutorCatalog = factory(root.AcademyTutorContent, [
       ...root.AcademyTutorOfficeCourses, ...root.AcademyTutorAnalysisCourses, ...root.AcademyTutorSkillsCourses,
-      ...root.AcademyTutorWorkCourses, ...root.AcademyTutorLifeCourses, ...root.AcademyTutorPersonalCourses
+      ...root.AcademyTutorWorkCourses, ...root.AcademyTutorLifeCourses, ...root.AcademyTutorPersonalCourses,
+      ...root.AcademyTutorWorkNextCourses, ...root.AcademyTutorMediaCourses, ...root.AcademyTutorLifeNextCourses
     ], root.AcademyCourseLibrary);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (meeting, cases, library) {
@@ -96,7 +100,7 @@
           if (!destination || help.test(text.trim())) return phase;
           if (scripted.phase === destination) return destination;
           const answer = text.trim().replace(/[\s，。！？、,.!?]+/g, '');
-          const roleConfirmation = slug === 'english-practice' && ['guided','independent'].includes(phase) && /^(?:ok|okay)$/i.test(answer);
+          const roleConfirmation = ['english-practice','language-roleplay'].includes(slug) && ['guided','independent'].includes(phase) && /^(?:ok|okay)$/i.test(answer);
           if (!Object.hasOwn(assessment, phase) || !advance || !answer || (acknowledge.test(answer) && !roleConfirmation)) return phase;
           if (/^(?:我不懂|我想问|请解释)|(?:啥意思|什么意思|我该怎么做)[？?]?$/.test(text.trim())) return phase;
           return destination;

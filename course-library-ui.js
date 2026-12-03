@@ -3,6 +3,7 @@ window.createCourseLibraryUI = function (ctx) {
   'use strict';
   const {courses, tutors, main, esc, icon, openDialog, closeDialog, toast, download, onProgress} = ctx;
   const L = window.AcademyCourseLibrary;
+  const counts=()=>`工作 ${courses.filter(course=>course.domain==='work').length} 门 / 生活 ${courses.filter(course=>course.domain==='life').length} 门`;
   let preferences = L.blankPreferences();
   const blankFilters = () => ({intent:'all',query:'',topic:'',level:'',minutes:'',path:'',status:''});
   let filters = blankFilters();
@@ -44,7 +45,7 @@ window.createCourseLibraryUI = function (ctx) {
   function results() {
     const progress = records();
     const selected = L.filterCourses(courses,filters,preferences,progress);
-    const count = `<p class="course-result-count" role="status">找到 ${selected.length} 门课 · 全部 ${courses.length} 门，工作 15 门 / 生活 15 门</p>`;
+    const count = `<p class="course-result-count" role="status">找到 ${selected.length} 门课 · 全部 ${courses.length} 门，${counts()}</p>`;
     return count + (selected.length ? `<div class="tutor-course-list">${selected.map(course=>card(course,progress[course.slug])).join('')}</div>` : `<div class="empty-state"><h3>暂时没有匹配的课程</h3><p>可以换个关键词，或清除筛选看看全部课程。</p><button type="button" class="button secondary" data-library-action="clear">清除筛选</button></div>`);
   }
   function selectOptions(values, value, placeholder) {
@@ -54,7 +55,7 @@ window.createCourseLibraryUI = function (ctx) {
     const progress = records();
     return `<div class="section-heading"><div><h2 id="tutor-catalog-title">AI 教练课</h2><p class="field-hint">选一个想完成的任务。先看示范，再跟着做、改一次错，最后换材料练习。</p></div><button type="button" class="button ghost small" data-library-action="preferences">设置兴趣 ${icon('settings')}</button></div>
       <div class="course-intents" aria-label="学习方向">${[['all','全部课程'],...L.intents.map(item=>[item.id,item.title])].map(([id,title])=>`<button type="button" class="filter-button ${filters.intent===id?'active':''}" data-library-action="intent" data-intent="${id}" aria-pressed="${filters.intent===id}">${title}</button>`).join('')}</div>
-      <details class="course-paths" ${filters.path?'open':''}><summary>不知道从哪开始？选一条学习路线${filters.path?' · 已选：'+esc(L.paths.find(path=>path.id===filters.path).title):' · 6 条路线'}</summary><div class="course-path-grid">${L.paths.map(path=>`<button type="button" class="course-path ${filters.path===path.id?'active':''}" data-library-action="path" data-path="${path.id}" aria-pressed="${filters.path===path.id}"><strong>${esc(path.title)}</strong><span>${path.slugs.filter(slug=>progress[slug]?.complete).length}/${path.slugs.length} 门已完成</span><p>${esc(path.description)}</p></button>`).join('')}</div></details>
+      <details class="course-paths" ${filters.path?'open':''}><summary>不知道从哪开始？选一条学习路线${filters.path?' · 已选：'+esc(L.paths.find(path=>path.id===filters.path).title):' · '+L.paths.length+' 条路线'}</summary><div class="course-path-grid">${L.paths.map(path=>`<button type="button" class="course-path ${filters.path===path.id?'active':''}" data-library-action="path" data-path="${path.id}" aria-pressed="${filters.path===path.id}"><strong>${esc(path.title)}</strong><span>${path.slugs.filter(slug=>progress[slug]?.complete).length}/${path.slugs.length} 门已完成</span><p>${esc(path.description)}</p></button>`).join('')}</div></details>
       <div class="course-toolbar"><label class="course-search"><span class="sr-only">搜索课程</span><input id="course-search" class="form-input" type="search" maxlength="100" placeholder="搜课程、任务或成果，例如旅行、英语、表格" value="${esc(filters.query)}"></label><label><span class="sr-only">课程主题</span><select class="form-select" id="course-topic">${selectOptions(Object.entries(L.topics),filters.topic,'全部主题')}</select></label><label><span class="sr-only">课程难度</span><select class="form-select" id="course-level">${selectOptions([['入门','入门'],['进阶','进阶']],filters.level,'全部难度')}</select></label><label><span class="sr-only">课程时长</span><select class="form-select" id="course-minutes">${selectOptions([['15','15 分钟以内'],['20','20 分钟以内']],filters.minutes,'全部时长')}</select></label><label><span class="sr-only">学习状态</span><select class="form-select" id="course-status">${selectOptions([['favorites','我的收藏'],['started','正在学习'],['complete','已完成']],filters.status,'全部状态')}</select></label><button class="button ghost small" type="button" data-library-action="clear">清除筛选</button></div>
       ${filters.path?`<p class="field-hint">按「${esc(L.paths.find(path=>path.id===filters.path).title)}」的建议顺序展示。<button type="button" class="text-link" data-library-action="clear">查看全部课程</button></p>`:''}${storageWarning?`<p class="field-hint" role="status">${esc(storageWarning)}</p>`:''}<div id="course-results">${results()}</div>`;
   }
@@ -71,7 +72,7 @@ window.createCourseLibraryUI = function (ctx) {
   }
   function settings() {
     const stats=totals();
-    return `<section class="settings-section surface-card"><div class="section-heading"><h2>我的课程与兴趣</h2>${icon('book')}</div><p>${courses.length} 门 AI 教练课，工作与生活各 15 门。</p><div class="settings-list"><div class="settings-row"><span>课程练习</span><strong>${stats.complete} 门完成 · ${stats.started-stats.complete} 门学习中</strong></div><div class="settings-row"><span>兴趣方向</span><strong>${esc(preferences.interests.map(id=>L.topics[id]).join('、') || '尚未选择')}</strong></div><div class="settings-row"><span>收藏</span><strong>${preferences.favorites.length} 门</strong></div></div><button class="button secondary" type="button" data-library-action="preferences">调整兴趣与推荐</button><p class="field-hint">教练课对话、课程偏好与收藏已包含在新版完整备份中。</p></section>`;
+    return `<section class="settings-section surface-card"><div class="section-heading"><h2>我的课程与兴趣</h2>${icon('book')}</div><p>${courses.length} 门 AI 教练课，${counts()}。</p><div class="settings-list"><div class="settings-row"><span>课程练习</span><strong>${stats.complete} 门完成 · ${stats.started-stats.complete} 门学习中</strong></div><div class="settings-row"><span>兴趣方向</span><strong>${esc(preferences.interests.map(id=>L.topics[id]).join('、') || '尚未选择')}</strong></div><div class="settings-row"><span>收藏</span><strong>${preferences.favorites.length} 门</strong></div></div><button class="button secondary" type="button" data-library-action="preferences">调整兴趣与推荐</button><p class="field-hint">教练课对话、课程偏好与收藏已包含在新版完整备份中。</p></section>`;
   }
   function artifacts() {
     const saved=chats();
@@ -80,7 +81,7 @@ window.createCourseLibraryUI = function (ctx) {
     return `<section class="tutor-artifacts"><div class="section-heading"><div><h2>工作与生活的教练课记录</h2><p class="field-hint">${entries.length} 门课留下了对话，可继续练习、回看回答或导出记录。</p></div><a class="text-link" href="#/route">回到课程中心 ${icon('arrow')}</a></div><div class="artifact-grid">${entries.map(course=>{
       const record=saved[course.slug], status=L.progress(record,course);
       const last=record.messages.findLast(message=>message.role==='user' && ['independent','source'].includes(message.phase));
-      return `<article class="artifact-card surface-card"><span class="badge neutral">${course.domain==='life'?'生活':'工作'} · ${status.complete?'课程练习完成':'学习中'}</span><h3>${esc(course.title)}</h3><p class="field-hint">${esc(course.outcome)}</p>${last?`<p class="field-hint">最近一次独立练习回答</p><pre class="artifact-preview">${esc(last.text)}</pre>`:''}<div class="task-actions"><a class="button secondary small" href="#/tutor/${course.slug}">${status.label}</a><button type="button" class="button ghost small" data-library-action="download" data-slug="${course.slug}">${icon('download')} 导出对话</button></div></article>`;
+      return `<article class="artifact-card surface-card"><span class="badge neutral">${course.domain==='life'?'生活':'工作'} · ${status.complete?'课程练习完成':'学习中'}</span><h3>${esc(course.title)}</h3><p class="field-hint">${esc(course.outcome)}</p><a class="text-link" href="#/works/${course.slug}">保存自己的作品 ${icon('folder')}</a>${last?`<p class="field-hint">最近一次独立练习回答</p><pre class="artifact-preview">${esc(last.text)}</pre>`:''}<div class="task-actions"><a class="button secondary small" href="#/tutor/${course.slug}">${status.label}</a><button type="button" class="button ghost small" data-library-action="download" data-slug="${course.slug}">${icon('download')} 导出对话</button></div></article>`;
     }).join('')}</div></section>`;
   }
   function preferencesDialog() {

@@ -39,7 +39,7 @@ function boot(hash) {
   };
   sandbox.window=sandbox;
   vm.createContext(sandbox);
-  for(const name of ['content.js','curriculum.js','scenario-courses.js','quality-core.js','workflow-content.js','workflow-core.js','core.js','assets/vendor/marked.umd.js','markdown.js','workflow.js','tutor-content.js','tutor-courses-office.js','tutor-courses-analysis.js','tutor-courses-skills.js','tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','course-library.js','tutor-catalog.js','tutor-provider.js','tutor.js','course-library-ui.js']) vm.runInContext(source(name),sandbox,{filename:name});
+  for(const name of ['content.js','curriculum.js','scenario-courses.js','quality-core.js','workflow-content.js','workflow-core.js','core.js','assets/vendor/marked.umd.js','markdown.js','workflow.js','tutor-content.js','tutor-courses-office.js','tutor-courses-analysis.js','tutor-courses-skills.js','tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','tutor-courses-work-next.js','tutor-courses-media.js','tutor-courses-life-next.js','course-library.js','course-works.js','tutor-catalog.js','tutor-provider.js','tutor.js','course-library-ui.js','course-works-ui.js']) vm.runInContext(source(name),sandbox,{filename:name});
   vm.runInContext(String.raw`
     var initial = AgentLearningCore.createState(AgentCourseContent);
     initial.tasks.meeting.mode='practice';
@@ -159,7 +159,7 @@ function boot(hash) {
   assert.match(catalog,/AI 教练课[\s\S]*开始上课[\s\S]*自主学习/);
   assert.match(catalog,/href="#\/tutor\/meeting"/);
   assert.doesNotMatch(catalog,/id="tutor-input"/);
-  assert.equal((catalog.match(/class="tutor-course-card /g)||[]).length,30);
+  assert.equal((catalog.match(/class="tutor-course-card /g)||[]).length,60);
   for(const course of app.sandbox.AcademyTutorCatalog) {
     assert.ok(catalog.includes('href="#/tutor/'+course.slug+'"'));
     app.render('#/tutor/'+course.slug);
@@ -179,7 +179,7 @@ function boot(hash) {
   assert.match(app.nodes.get('#main').innerHTML,/23 节短课 · 12 个任务包/);
   app.render('#/route');
   await app.library('intent',{intent:'life'});
-  assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,15);
+  assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,30);
   assert.match(app.nodes.get('#course-center').innerHTML,/weekend-trip/);
   assert.doesNotMatch(app.nodes.get('#course-center').innerHTML,/href="#\/tutor\/meeting"/);
   await app.library('path',{path:'learning'});
@@ -198,7 +198,8 @@ function boot(hash) {
   assert.match(app.nodes.get('#course-results').innerHTML,/weekly-menu/);
   await app.click('export');
   const backup=JSON.parse(await app.files.at(-1).text());
-  assert.equal(backup.version,3);
+  assert.equal(backup.version,4);
+  assert.deepEqual(backup.courseWorks,[]);
   assert.deepEqual(backup.courseLibrary.favorites,['weekly-menu']);
   assert.equal(Object.hasOwn(backup,'tutorChats'),true);
   assert.equal(JSON.stringify(backup).includes('baseUrl'),false,'model configuration never enters the learning backup');
