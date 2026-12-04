@@ -237,16 +237,10 @@ window.createTutorUI = function (ctx) {
     resumeAcceptedAnswer();
     const expanded = !window.matchMedia?.('(max-width: 900px)').matches;
     main.innerHTML = `${ctx.supportBanner?.() || ''}<div class="tutor-page">
+      <header class="tutor-page-heading"><div class="tutor-page-heading-copy"><a class="tutor-back button secondary" href="#/route">返回课程中心 ${icon('arrow')}</a><div><h1 id="tutor-title">${esc(content.title)}</h1><p>${content.kind==='project'?'综合项目':'AI 实战教练课'} · 1 对 1 教练带练模式</p></div></div><a class="button primary tutor-save-work" href="#/works/${content.slug}">保存本课作品 ${icon('folder')}</a></header>
       <div class="tutor-chat-layout">
         <section class="tutor-chat" aria-labelledby="tutor-title">
-          <header class="tutor-chat-header">
-            ${avatar()}
-            <div class="tutor-chat-label"><h1 id="tutor-title">${esc(content.chatTitle || content.title)}</h1><p data-tutor-mode>${esc(modeLabel())}</p></div>
-            <div class="tutor-chat-actions">
-              <button type="button" class="tutor-model-button" data-tutor-action="configure-model">${modelConfig ? '模型设置' : '配置模型'}</button>
-              <a class="tutor-back" href="#/route">返回课程</a>
-            </div>
-          </header>
+          <header class="tutor-chat-header"><strong>AI 课程教练对话</strong><div class="tutor-chat-actions"><span data-tutor-mode>${esc(modeLabel())}</span><button type="button" class="tutor-model-button" data-tutor-action="configure-model">${modelConfig ? '模型设置' : '配置模型'}</button></div></header>
           <div class="tutor-thread" tabindex="0" aria-label="课程对话">
             <div class="tutor-thread-inner">
               <div role="log" aria-label="消息" aria-relevant="additions" data-tutor-log>${state.messages.map(messageMarkup).join('')}</div>
@@ -257,12 +251,13 @@ window.createTutorUI = function (ctx) {
             <div class="tutor-replies" role="group" aria-label="建议回复">${repliesMarkup()}</div>
             <div class="tutor-input-row">
               <textarea id="tutor-input" rows="2" maxlength="${messageLimit}" aria-label="发消息给启程教练" placeholder="${esc(inputHint())}"></textarea>
-              <button type="submit" class="button primary tutor-send" aria-label="发送消息">发送 ${icon('arrow')}</button>
+              <button type="submit" class="button primary tutor-send" aria-label="发送消息">${icon('arrow')}</button>
             </div>
             <p class="tutor-input-help" role="status">${savedLocally ? 'Enter 发送 · Shift + Enter 换行' : '浏览器未能保存这段对话。'}</p>
           </form>
         </section>
         <aside class="tutor-sidebar" aria-label="课程信息">
+          <div class="tutor-syllabus-heading"><span>COURSE SYLLABUS</span><h2>本课练习与验收</h2></div>
           ${content.kind==='project'?`<details class="project-course-info surface-card" ${expanded?'open':''}><summary>综合项目 · 建议先练 ${content.prerequisites.length} 门课</summary><p class="field-hint">本项目约 ${content.minutes} 分钟。</p>${content.prerequisites.map(slug=>`<a class="text-link" href="#/tutor/${slug}">${esc(window.AcademyTutorCatalog.find(course=>course.slug===slug).title)}</a>`).join('')}<p class="field-hint">可直接开始，或先补齐相关方法，再交付一份一致的项目包。</p></details>`:''}
           <details class="tutor-outline" ${expanded ? 'open' : ''}>
             <summary><span>课程大纲</span><span class="tutor-current-lesson">${esc(currentLesson())}</span></summary>
@@ -270,8 +265,7 @@ window.createTutorUI = function (ctx) {
             <ol class="tutor-stages">${stagesMarkup()}</ol>
             <button type="button" class="tutor-restart" data-tutor-action="restart">重新开始</button>
           </details>
-          <a class="button secondary small tutor-work-link" href="#/works/${content.slug}">保存自己的作品 ${icon('folder')}</a>
-          <p class="field-hint tutor-work-hint">文字、图片、音频或短视频，都可以留在作品区。</p>
+          <div class="tutor-sidebar-bottom"><a class="button secondary small tutor-work-link" href="#/works/${content.slug}">保存自己的作品 ${icon('folder')}</a><p class="field-hint tutor-work-hint">保存实际作品与检查记录，完成进度以本课练习为准。</p><a class="tutor-short-link" href="#/route">回顾短课与相关方法 ${icon('arrow')}</a></div>
         </aside>
       </div>
     </div>`;

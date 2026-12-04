@@ -938,8 +938,8 @@
 .workshop-level-projects .workshop-overview-card .workshop-actions { justify-content: flex-start; }
 .workshop-chat-input-row:has(.workshop-attach-button) { grid-template-columns: auto minmax(0,1fr) auto; }
 .workshop-attach-button { align-self: end; display: flex; align-items: center; justify-content: center; min-width: 56px; min-height: 48px; padding: 9px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--accent); background: var(--input); cursor: pointer; font-size: 12px; }
-.workshop-attach-button input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.workshop-attach-button:focus-within { outline: 3px solid var(--focus-ring); }
+.workshop-chat-composer input[data-workshop-attach][hidden] { display: none !important; }
+.workshop-attach-button:disabled { opacity: .5; cursor: not-allowed; }
 .workshop-attachments { display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0; max-width: 100%; overflow-x: auto; margin-bottom: 6px; scrollbar-width: thin; }
 .workshop-attachments:empty { display: none; }
 .workshop-attachment-chip { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; max-width: 100%; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); font-size: 11px; }

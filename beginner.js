@@ -49,7 +49,7 @@ window.createBeginnerPractice = function (ctx) {
   }
   function header() {
     const step=state.step??(draft()?(draft().output.trim().length>=20?2:1):0);
-    return `<div class="page-heading guided-heading"><div><p class="eyebrow">一步一步，做成一次</p><h1>${esc(t().title)}</h1></div><a class="text-link" href="#/tasks">换个练习</a></div><ol class="guided-steps" aria-label="练习步骤">${['准备资料','让 Agent 帮忙','检查并保存'].map((name,index)=>`<li class="${step===index?'current':step>index?'done':''}" ${step===index?'aria-current="step"':''}><span>${index+1}</span>${name}</li>`).join('')}</ol>`;
+    return `<div class="page-heading guided-heading"><div><p class="eyebrow">一步一步，做成一次</p><h1>${esc(t().title)}</h1></div><a class="text-link" href="#/tasks">换个练习</a></div><ol class="guided-steps" aria-label="练习步骤">${['准备资料','让 Agent 帮忙','检查并保存'].map((name,index)=>`<li class="${step===index?'current':step>index?'done':''}" ${step===index?'aria-current="step"':''}><div class="guided-step-top"><span>STEP ${String(index+1).padStart(2,'0')}</span><b>${step===index?'进行中':step>index?'已完成':'待完成'}</b></div><strong>${name}</strong><p>${['明确本次输入与想要的结果','把任务交给 Agent，带回实际回答','对照原资料核查，再保存成果'][index]}</p></li>`).join('')}</ol>`;
   }
   function prepare() {
     const d=draft();
