@@ -4,7 +4,7 @@
 
 .workflow-catalog > h2 {
   margin-bottom: 13px;
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .workflow-card {
@@ -21,7 +21,7 @@
 
 .workflow-card h3 {
   margin: 0 0 5px;
-  font-size: 20px;
+  font-size: 1.25rem;
   line-height: 1.55;
 }
 
@@ -37,7 +37,7 @@
   gap: 6px 32px;
   margin: 0;
   padding-inline-start: 1.5em;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
@@ -97,7 +97,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .workflow-step-label { min-width: 0; }
@@ -107,14 +107,14 @@
 
 .workflow-step-label strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
 .workflow-step-label small {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.5;
 }
 
@@ -159,7 +159,7 @@
   margin-bottom: 8px;
   padding: 0;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -167,14 +167,14 @@
 .workflow-issue > legend small {
   margin-inline-start: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 400;
 }
 
 .workflow-issue > p {
   margin: 0 0 10px;
   color: var(--body);
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
@@ -224,21 +224,21 @@
 
 .workflow-route-option strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
 }
 
 .workflow-route-option small {
   margin-top: 3px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.65;
 }
 
 .workflow-routing-summary {
   min-width: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
@@ -269,7 +269,7 @@
 .workflow-handoff > summary {
   color: var(--accent);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.8;
 }
 
@@ -296,7 +296,7 @@
   margin-bottom: 9px;
   padding: 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -305,7 +305,7 @@
 .workflow-panel > .workflow-status {
   min-width: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 
@@ -368,11 +368,11 @@
   .workflow-step-number {
     width: 22px;
     height: 22px;
-    font-size: 10px;
+    font-size: 0.625rem;
   }
 
-  .workflow-step-label strong { font-size: 12px; }
-  .workflow-step-label small { font-size: 10px; }
+  .workflow-step-label strong { font-size: 0.75rem; }
+  .workflow-step-label small { font-size: 0.625rem; }
 
   .workflow-routing { gap: 16px; }
   .workflow-route-options { grid-template-columns: minmax(0, 1fr); }

@@ -265,7 +265,7 @@
   display:inline-flex; align-items:center; justify-content:center; gap:6px;
   min-height:32px; padding:6px 11px; border:1px solid var(--line);
   border-radius:12px; background:var(--paper); color:var(--ink);
-  font-size:12px; font-weight:600; line-height:18px; white-space:nowrap;
+  font-size:0.75rem; font-weight:600; line-height:1.125rem; white-space:nowrap;
   cursor:pointer; transition:border-color .15s,background .15s;
 }
 .academy-theme-trigger:hover { border-color:var(--accent); background:var(--surface-alt); }
@@ -285,8 +285,8 @@
 .academy-theme-option:hover { background:var(--surface-alt); }
 .academy-theme-option.is-selected { background:var(--accent-soft); }
 .academy-theme-option-copy { display:flex; flex:1; min-width:0; flex-direction:column; gap:4px; }
-.academy-theme-option-copy strong { font-size:12px; line-height:18px; font-weight:600; }
-.academy-theme-option-copy > span { font-size:11px; line-height:1.65; color:var(--muted); }
+.academy-theme-option-copy strong { font-size:0.75rem; line-height:1.125rem; font-weight:600; }
+.academy-theme-option-copy > span { font-size:0.6875rem; line-height:1.65; color:var(--muted); }
 .academy-theme-check { display:inline-flex; color:var(--accent); opacity:0; }
 .academy-theme-option.is-selected .academy-theme-check { opacity:1; }
 .academy-theme-swatch {
