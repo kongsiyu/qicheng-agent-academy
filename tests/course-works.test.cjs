@@ -52,3 +52,9 @@ test('unsupported local storage never pretends to save a work',async()=>{
   await assert.rejects(()=>store.replaceAll([record()]));
   await store.replaceAll([]);
 });
+test('the 120-course library can keep three text snapshots for every course',()=>{
+  const expanded=Array.from({length:120},(_,index)=>({slug:'course-'+index}));
+  const snapshots=expanded.flatMap(course=>Array.from({length:3},(_,index)=>({...record(course.slug+'-'+index),slug:course.slug})));
+  assert.equal(W.normalizeAll(snapshots,expanded).length,360);
+  assert.throws(()=>W.normalizeAll([...snapshots,{...record('overflow'),slug:'course-0'}],expanded));
+});

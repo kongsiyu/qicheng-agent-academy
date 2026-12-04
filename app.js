@@ -5,6 +5,7 @@
   const K = window.AgentLearningCore;
   const L = window.AcademyCourseLibrary;
   const W = window.AcademyCourseWorks;
+  const WC = window.AcademyWorkshopProject;
   const STORAGE_KEY = 'qicheng.agent-academy.v1';
   const $ = (selector, root = document) => root.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -64,11 +65,13 @@
   const P = window.createProjectUI({C,K,esc,icon,answerPreview,answerEditorPreview,main,getState:()=>state,save:()=>persist({quiet:true}),toast,download,copyText,openDialog,closeDialog:()=>dialog.close()});
   const tutorCourses = window.AcademyTutorCatalog;
   const tutors = new Map();
+  let workshopUI;
   function getTutor(slug) {
     const content=tutorCourses.find(course=>course.slug===slug);
     if (!content) return null;
     if (!tutors.has(slug)) tutors.set(slug,window.createTutorUI({
-      main,esc,icon,answerPreview,openDialog,closeDialog:()=>dialog.close(),content,onProgress:updateShell
+      main,esc,icon,answerPreview,openDialog,closeDialog:()=>dialog.close(),content,onProgress:updateShell,
+      supportBanner:()=>workshopUI?.returnBanner(content.slug) || ''
     }));
     return tutors.get(slug);
   }
@@ -76,7 +79,11 @@
     courses:tutorCourses,tutors,main,esc,icon,openDialog,closeDialog:()=>dialog.close(),toast,download,onProgress:updateShell,render
   });
   const worksStore = W.createStore(tutorCourses);
+  const workshopAssetsAPI=window.AcademyWorkshopAssets;
+  const workshopAssetStore=workshopAssetsAPI?.createStore();
   const worksUI = window.createCourseWorksUI({courses:tutorCourses,main,esc,icon,toast,openDialog,closeDialog:()=>dialog.close(),download,store:worksStore});
+  workshopUI = window.createWorkshopUI({main,esc,icon,toast,openDialog,closeDialog:()=>dialog.close(),download,copyText,
+    courses:tutorCourses,answerPreview,assetStore:workshopAssetStore,openModelSettings:()=>getTutor('meeting').configureModel(),renderApp:render,onProgress:()=>{if(workshopUI)updateShell();}});
   const workflowCatalog = window.AcademyWorkflowContent;
   const workflows = new Map(workflowCatalog.map(definition => [definition.id, window.createWorkflowUI({
     definition, sampleInput:definition.sampleInput ?? taskById(definition.taskId).sampleInput,
@@ -121,7 +128,7 @@
     const stats = getStats();
     const section = (location.hash.split('/')[1] || 'overview');
     const active = ['lesson','tutor'].includes(section) ? 'route' : ['task','project','workflow'].includes(section) ? 'tasks' : section==='works'?'artifacts':section;
-    const links = [['overview','home','学习总览'],['route','route','课程中心'],['tasks','lab','任务实验室'],['artifacts','folder','我的成果'],['settings','settings','学习设置']];
+    const links = [['overview','home','学习总览'],['workshop','target','实战工坊'],['route','route','课程中心'],['tasks','lab','任务实验室'],['artifacts','folder','我的成果'],['settings','settings','学习设置']];
     const savedPractices = state.learning.runs.filter(run=>!state.learning.withdrawnRunIds.includes(run.id) && !['baseline','pretest'].includes(run.kind)).length;
     $('#nav-links').innerHTML = links.map(([id,ic,label]) => `<a class="nav-item ${active===id?'active':''}" href="#/${id}" ${active===id?'aria-current="page"':''} aria-label="${label}">${icon(ic)}<span class="nav-label">${label}</span>${id==='artifacts'&&savedPractices?`<span class="nav-count">${savedPractices}</span>`:''}</a>`).join('');
     $('#breadcrumb').innerHTML = `我的学习空间 <span>/</span> <strong>${section==='task'?'动手练习':section==='project'?(['start','path'].includes(location.hash.split('/')[2])?'动手练习':'学习计划与记录'):links.find(x=>x[0]===active)?.[2] || '学习总览'}</strong>`;
@@ -129,6 +136,10 @@
     if (['overview','route','tutor','artifacts'].includes(section)) {
       const courses=libraryUI.totals();
       $('#sidebar-progress').innerHTML=`<div class="sidebar-practice-note"><strong>${courses.complete} 门教练课练习完成</strong><p>${courses.started-courses.complete} 门学习中 · 共 ${tutorCourses.length} 门<br>工作、生活和兴趣，按需要选。</p><a class="text-link" href="#/route">去课程中心 ${icon('arrow')}</a></div>`;
+    }
+    if(section==='workshop'){
+      const progress=workshopUI.status();
+      $('#sidebar-progress').innerHTML=`<div class="sidebar-practice-note"><strong>${progress.completed?'已记录一次交付':'和 AI 一起推进项目'}</strong><p>${progress.artifactCount} 项项目产物 · ${progress.fileCount} 个文件<br>围绕你的目标，按需要留下笔记、计划和可用成果。</p></div>`;
     }
   }
   function taskCard(task) {
@@ -138,12 +149,12 @@
     const draft=state.learning.draft;
     const continuing=draft.kind==='practice' && !!(draft.input.trim() || draft.output.trim());
     const currentTask=continuing?taskById(draft.taskId):taskById('meeting');
-    main.innerHTML=pageHeading('工作 · 生活 · 兴趣','把 AI 用进你的每一天。','从一个想完成的小任务开始，和教练一起试，做出自己的成果。',`<a class="button secondary" href="#/route">查看 AI 教练课</a>`)+libraryUI.overview()+
+    main.innerHTML=pageHeading('工作 · 生活 · 兴趣','把 AI 用进你的每一天。','从一个想完成的小任务开始，和教练一起试，做出自己的成果。',`<a class="button secondary" href="#/route">查看 AI 教练课</a>`)+workshopUI.overviewCard()+libraryUI.overview()+
       `<section class="home-practice-entry surface-card"><div><span class="badge neutral">三步练习 · 示例已备好</span><h2>${continuing?'接着上次的练习':'也可以直接动手做一次'}</h2><p>${continuing?esc(currentTask.title)+'，资料和编辑内容已保留。':'用一段会议记录体验：准备资料 → 交给 Agent → 对照检查。'}</p></div><a class="button secondary" href="#/project/start" ${continuing?'':'data-project-action="choose-task" data-task="meeting"'}>${continuing?'继续上次练习':'开始会议待办练习'} ${icon('arrow')}</a></section>`;
   }
   function renderRoute() {
     const s=getStats();
-    main.innerHTML=pageHeading('课程中心','选一个想完成的任务。',`${tutorCourses.length} 门 AI 教练课，工作 ${tutorCourses.filter(course=>course.domain==='work').length} 门，个人日常 ${tutorCourses.filter(course=>course.domain==='life').length} 门。按主题找课，也可以跟着路线学。`,`<a class="button secondary" href="#/artifacts">我的学习记录 ${icon('folder')}</a>`)+libraryUI.catalog()+
+    main.innerHTML=pageHeading('课程中心','选一个想完成的任务。',`${tutorCourses.length} 门 AI 教练课，工作 ${tutorCourses.filter(course=>course.domain==='work').length} 门，个人日常 ${tutorCourses.filter(course=>course.domain==='life').length} 门。含 ${tutorCourses.filter(course=>course.kind==='project').length} 门综合项目，按主题找课，也可以跟着路线学。`,`<a class="button secondary" href="#/artifacts">我的学习记录 ${icon('folder')}</a>`)+libraryUI.catalog()+
       `<section class="route-self-study" aria-labelledby="route-self-study-title">
         <h2 id="route-self-study-title">自主学习</h2>
         <div class="route-summary surface-card"><div><h3>${esc(s.goal.title)}</h3><p class="muted">${s.completedLessons}/${s.requiredLessons.length} 节目标课程 · ${s.weeks.slice(0,s.goal.weeks).filter(w=>w.done).length}/${s.goal.weeks} 周项目证据</p></div><div><strong>${s.percent}%</strong>${bar(s.percent)}</div></div>`+C.modules.map(m=>{
@@ -183,7 +194,7 @@
     const total = runs.length + completedWorkflows.length;
     const tutorRecords=libraryUI.artifacts();
     main.innerHTML=pageHeading('我的成果','做过的练习，随时回来看看。',total?`已保存 ${total} 份练习与项目记录。保存记录后，仍可继续核查和改进。`:'资料、实际输出和自检记录会保存在这里。',`<a class="button primary" href="#/project/records">查看全部练习记录 ${icon('arrow')}</a><button class="button secondary" data-action="export">${icon('download')} 备份全部记录</button>`)+
-      `<section class="home-practice-entry surface-card"><div><h2>自己的作品，也保存在这里</h2><p>文字、图片、音频与短视频，可以按课程保存、预览和下载。</p></div><a class="button secondary" href="#/works">查看作品区 ${icon('folder')}</a></section>` + tutorRecords + workflowCards(completedWorkflows) +
+      workshopUI.artifactsCard()+`<section class="home-practice-entry surface-card"><div><h2>自己的作品，也保存在这里</h2><p>文字、图片、音频与短视频，可以按课程保存、预览和下载。</p></div><a class="button secondary" href="#/works">查看作品区 ${icon('folder')}</a></section>` + tutorRecords + workflowCards(completedWorkflows) +
       (recent.length?`<div class="artifact-grid beginner-artifacts">${recent.map(r=>`<article class="artifact-card surface-card"><div class="section-heading"><div class="task-icon">${icon(r.taskId)}</div><span class="badge neutral">${r.kind==='practice'?'普通练习已保存':'项目自评记录'}</span></div><h2>${esc(taskById(r.taskId).title)}</h2><p class="artifact-record-meta">${esc(r.date)} · ${r.context==='work'?'自己的工作资料':'教学或模拟资料'}</p>${answerPreview(r.output,'artifact-preview')}<p class="field-hint">${r.kind==='practice'?'这是一份有引导的练习记录。':'项目判断与成果可在记录页查看并导出核查。'}</p><a class="text-link" href="#/project/records">查看练习记录 ${icon('arrow')}</a></article>`).join('')}</div>`:completedWorkflows.length||tutorRecords?'':`<div class="empty-state surface-card">${icon('folder')}<h2>从一次小练习开始。</h2><p>示例已经准备好，跟着三步完成，最后保存结果。</p><a class="button primary" href="#/project/start" data-project-action="choose-task" data-task="meeting">开始会议待办练习 ${icon('arrow')}</a></div>`)+
       (oldTasks.length?`<details class="legacy-history"><summary>以前的自检成果 · ${oldTasks.length} 份</summary><p>旧资料、输出和自检记录都已保留。可展开查看原文，或按逐步流程继续。</p><div class="artifact-grid">${oldTasks.map(t=>legacyRecord(t,s.completedTaskIds.includes(t.id))).join('')}</div></details>`:'');
   }
@@ -199,17 +210,18 @@
   function renderNotFound() {main.innerHTML=`<div class="empty-state"><h1>这个页面暂时没有找到</h1><p>可以回到学习总览，接着完成下一步。</p><a class="button primary" href="#/overview">返回总览</a></div>`;}
   function render() {
     if(dialog.open)dialog.close();
-    const [,page='overview',id]=location.hash.split('/');
+    const [,page='overview',id,step]=location.hash.split('/');
     const routes={overview:renderOverview,route:renderRoute,tasks:renderTasks,artifacts:renderArtifacts,settings:renderSettings};
     if(page==='lesson')renderLesson(id);
     else if(page==='task'){if(taskById(id))P.openLegacy(id);else renderNotFound();}
     else if(page==='project')P.render(id);
     else if(page==='tutor'){const tutor=getTutor(id);if(tutor && location.hash===tutor.href)tutor.render();else renderNotFound();}
     else if(page==='works')worksUI.render(id);
+    else if(page==='workshop')workshopUI.render(id,step);
     else if(page==='workflow'){const experiment=workflows.get(id);if(experiment)experiment.render();else renderNotFound();}
     else (routes[page]||renderNotFound)();
     updateShell();window.scrollTo({top:0,behavior:'instant'});
-    document.title=`${({overview:'学习总览',route:'课程中心',tasks:'任务实验室',artifacts:'我的成果',settings:'学习设置',works:'我的作品',tutor:'AI 教练课',workflow:'工作流实验',project:['start','path'].includes(id)?'动手练习':'学习计划与记录',lesson:lessonById(id)?.title,task:taskById(id)?.title})[page] || '启程'} · 启程`;
+    document.title=`${({overview:'学习总览',workshop:'实战工坊',route:'课程中心',tasks:'任务实验室',artifacts:'我的成果',settings:'学习设置',works:'我的作品',tutor:'AI 教练课',workflow:'工作流实验',project:['start','path'].includes(id)?'动手练习':'学习计划与记录',lesson:lessonById(id)?.title,task:taskById(id)?.title})[page] || '启程'} · 启程`;
   }
   function openDialog(title,body,footer='') {
     if(dialog.open)dialog.close();
@@ -235,18 +247,19 @@
   }
   async function exportBackup() {
     try {
-      const text=JSON.stringify({app:'qicheng-agent-academy',version:4,exportedAt:new Date().toISOString(),state,...libraryUI.exportData(),courseWorks:await worksStore.exportData()},null,2);
+      const text=JSON.stringify({app:'qicheng-agent-academy',version:5,exportedAt:new Date().toISOString(),state,...libraryUI.exportData(),courseWorks:await worksStore.exportData(),workshops:workshopUI.exportData(),...(workshopAssetStore?{workshopFiles:await workshopAssetStore.exportData()}: {})},null,2);
       if (new Blob([text]).size>64*1024*1024) throw new Error('完整备份超过 64 MB，请先分别导出课程对话');
       download(`启程-学习备份-${K.today()}.json`,text);
-      toast('备份已导出，包含作品文件、教练对话、课程收藏、学习记录和工作流。');
+      toast('备份已导出，包含实战工坊、作品文件、教练对话和学习记录。');
     } catch (error) { toast('未能导出备份：'+error.message); }
   }
   function downloadArtifact(id) {
     const t=taskById(id),r=state.tasks[id];
     download(`启程-${t.title}-${K.today()}.md`,`# ${t.title}\n\n## 我的资料\n${r.input || '未填写'}\n\n## 实际成果\n${r.output || '未填写'}\n\n## 验收记录\n${t.criteria.map(c=>`- [${r.checks[c.id]?'x':' '}] ${c.label}`).join('\n')}\n\n## 我的复盘\n${r.notes || '未填写'}\n`,'text/markdown');
   }
-  async function replaceLearningStorage(nextState,data,works) {
-    const entries=[[STORAGE_KEY,JSON.stringify(nextState)],...(data?libraryUI.restoreEntries(data):[])];
+  async function replaceLearningStorage(nextState,data,works,workshops=null,workshopFiles=null) {
+    const entries=[[STORAGE_KEY,JSON.stringify(nextState)],...(data?libraryUI.restoreEntries(data):[]),...(workshops?workshopUI.restoreEntries(workshops):[])];
+    if(workshopFiles!==null&&workshopAssetStore){let previous;await workshopAssetStore.replaceBundle(workshopFiles,{works,effect:()=>{previous=entries.map(([key])=>[key,localStorage.getItem(key)]);L.replaceStorage(localStorage,entries);},rollback:()=>L.replaceStorage(localStorage,previous)});return;}
     if (works===null) { L.replaceStorage(localStorage,entries);return; }
     let previous;
     await worksStore.replaceWith(works,()=>{
@@ -259,13 +272,15 @@
     try {
       if(file.size>64*1024*1024)throw new Error('备份文件超过 64 MB，无法导入。');
       const raw=JSON.parse(await file.text());
-      if(raw.app!=='qicheng-agent-academy'||![1,2,3,4].includes(raw.version)||!raw.state)throw new Error('这不是兼容的启程学习备份。');
+      if(raw.app!=='qicheng-agent-academy'||![1,2,3,4,5].includes(raw.version)||!raw.state)throw new Error('这不是兼容的启程学习备份。');
       const restoredState=K.normalizeState(raw.state,C,{strict:true});
       const data=raw.version>=3?{courseLibrary:L.normalizePreferences(raw.courseLibrary),tutorChats:L.normalizeChats(raw.tutorChats,tutorCourses)}:null;
-      const works=raw.version===4?W.restorePortable(raw.courseWorks,tutorCourses):null;
-      pendingBackup={state:restoredState,data,works};
+      const works=raw.version>=4?W.restorePortable(raw.courseWorks,tutorCourses):null;
+      const workshops=raw.version===5?workshopUI.normalizeData(raw.workshops):null;
+      const workshopFiles=raw.workshopFiles===undefined?null:workshopAssetsAPI?await workshopAssetsAPI.restorePortable(raw.workshopFiles):(()=>{throw Error('此版本暂不能读取工具文件备份');})();
+      pendingBackup={state:restoredState,data,works,workshops,workshopFiles};
       const s=K.getStats(restoredState,C);
-      openDialog('恢复这份学习记录？',`<p>备份包含以下内容：</p><div class="settings-list"><div class="settings-row"><span>学习目标</span><strong>${esc(s.goal.title)}</strong></div><div class="settings-row"><span>理解检查通过</span><strong>${s.allCompletedLessons} 节</strong></div><div class="settings-row"><span>项目练习 / 普通草稿</span><strong>${restoredState.learning.runs.length} / ${s.drafts}</strong></div><div class="settings-row"><span>工作流记录</span><strong>${Object.keys(restoredState.workflows || {}).length} 份</strong></div>${data?`<div class="settings-row"><span>教练课对话 / 收藏</span><strong>${Object.keys(data.tutorChats).length} / ${data.courseLibrary.favorites.length} 门</strong></div>`:''}</div>${works?`<p class="field-hint">含 ${works.length} 份作品及其文件，将替换当前作品区。</p>`:'<p class="field-hint">这份备份不含作品区，现有作品会保留。</p>'}<p class="field-hint">${data?'恢复会替换当前浏览器的学习记录、教练课对话与课程偏好。':'这是旧版备份，只替换原学习与项目记录，现有教练课对话和收藏会保留。'}可以先关闭此窗口，导出当前备份。</p>`,`<button class="button secondary" data-action="close-dialog">取消</button><button class="button primary" data-action="restore-backup">确认恢复</button>`);
+      openDialog('恢复这份学习记录？',`<p>备份包含以下内容：</p><div class="settings-list"><div class="settings-row"><span>学习目标</span><strong>${esc(s.goal.title)}</strong></div><div class="settings-row"><span>理解检查通过</span><strong>${s.allCompletedLessons} 节</strong></div><div class="settings-row"><span>项目练习 / 普通草稿</span><strong>${restoredState.learning.runs.length} / ${s.drafts}</strong></div><div class="settings-row"><span>工作流记录</span><strong>${Object.keys(restoredState.workflows || {}).length} 份</strong></div>${data?`<div class="settings-row"><span>教练课对话 / 收藏</span><strong>${Object.keys(data.tutorChats).length} / ${data.courseLibrary.favorites.length} 门</strong></div>`:''}</div>${works?`<p class="field-hint">含 ${works.length} 份作品及其文件，将替换当前作品区。</p>`:'<p class="field-hint">这份备份不含作品区，现有作品会保留。</p>'}${workshops?`<p class="field-hint">含 ${Object.keys(workshops).length} 个实战、${Object.values(workshops).reduce((sum,record)=>sum+WC.status(record).artifactCount,0)} 项产物及对话，将恢复备份中的项目；其它实战会保留。</p>`:'<p class="field-hint">这份备份不含实战工坊，当前实战进度会保留。</p>'}<p class="field-hint">${data?'恢复会替换当前浏览器的学习记录、教练课对话与课程偏好。':'这是旧版备份，只替换原学习与项目记录，现有教练课对话和收藏会保留。'}可以先关闭此窗口，导出当前备份。</p>`,`<button class="button secondary" data-action="close-dialog">取消</button><button class="button primary" data-action="restore-backup">确认恢复</button>`);
     }catch(error){pendingBackup=null;const reason=error instanceof SyntaxError?'备份文件内容不完整或格式有误':error.message||'备份文件格式有误';toast(`无法恢复：${reason}。当前记录已保留。`);}
   }
   document.addEventListener('click',async event=>{
@@ -280,19 +295,22 @@
       try {
         const next=pendingBackup;
         next.state.updatedAt=new Date().toISOString();
-        await replaceLearningStorage(next.state,next.data,next.works);
+        await replaceLearningStorage(next.state,next.data,next.works,next.workshops,next.workshopFiles);
         state=next.state;
         if(next.data)libraryUI.reload(next.data);
         if(next.works)worksUI.resetDrafts();
+        if(next.workshops)workshopUI.reload(next.workshops);
         pendingBackup=null;Object.assign(ui,{choices:{},feedback:{}});dialog.close();render();toast('学习记录已恢复。');
       } catch { toast('浏览器未能保存完整备份，原记录已保留。请先导出当前记录，再释放存储空间。'); }
     }
-    if(action==='reset-dialog')openDialog('清空本机学习记录？','<p>这会移除当前浏览器中的目标、课程进度、草稿、作品文件和成果。建议先导出一份备份。</p>','<button class="button secondary" data-action="close-dialog">取消</button><button class="button danger" data-action="reset-confirm">确认清空并重新开始</button>');
+    if(action==='reset-dialog')openDialog('清空本机学习记录？','<p>这会移除当前浏览器中的目标、课程进度、实战工坊、草稿、作品文件和成果。建议先导出一份备份。</p>','<button class="button secondary" data-action="close-dialog">取消</button><button class="button danger" data-action="reset-confirm">确认清空并重新开始</button>');
     if(action==='reset-confirm'){
       try {
         const clean=K.createState(C), data={courseLibrary:L.blankPreferences(),tutorChats:{}};
-        await replaceLearningStorage(clean,data,[]);
+        const workshops=workshopUI.blankData();
+        await replaceLearningStorage(clean,data,[],workshops,workshopAssetStore?[]:null);
         worksUI.resetDrafts();
+        workshopUI.reload(workshops);
         state=clean;libraryUI.reload(data);Object.assign(ui,{choices:{},feedback:{}});dialog.close();location.hash='#/overview';render();toast('已开启新的学习记录。');
       } catch { toast('未能清空记录，当前记录已保留。'); }
     }
@@ -355,7 +373,8 @@
       }
       if(state.updatedAt>incoming.updatedAt)incoming.profile=state.profile;
       state=incoming;P.checkpoint();Object.assign(ui,{choices:{},feedback:{}});
-      if(document.activeElement?.matches('[data-beginner-field],[data-project-field],[data-project-time]')){updateShell();toast('另一标签页已更新，当前正在编辑的草稿已保留。');}
+      if(location.hash.split('/')[1]==='workshop'){updateShell();toast('另一标签页已更新学习记录，当前实战输入已保留。');}
+      else if(document.activeElement?.matches('[data-beginner-field],[data-project-field],[data-project-time]')){updateShell();toast('另一标签页已更新，当前正在编辑的草稿已保留。');}
       else if(workflowEditor){updateShell();toast('另一标签页已更新，当前正在编辑的工作流记录已保留。');}
       else{render();toast('已同步另一个标签页中的学习记录。');}
     }catch(error){toast('另一个标签页的记录未能读取，当前内容已保留。');}

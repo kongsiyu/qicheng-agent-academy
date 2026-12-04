@@ -7,7 +7,7 @@ const {JSDOM,VirtualConsole,requestInterceptor}=require(require('node:path').joi
 const {indexedDB}=require(require('node:path').join(dependencies,'node_modules/fake-indexeddb'));
 const fs=require('node:fs'),path=require('node:path');
 const repo=path.resolve(__dirname,'../..');
-const resources={interceptors:[requestInterceptor(request=>new Response(fs.readFileSync(path.join(repo,new URL(request.url).pathname)),{headers:{'Content-Type':request.url.endsWith('.css')?'text/css':'application/javascript'}}))]};
+const resources={interceptors:[requestInterceptor(request=>new Response(fs.readFileSync(path.join(repo,new URL(request.url).pathname)),{headers:{'Content-Type':new URL(request.url).pathname.endsWith('.css')?'text/css':'application/javascript'}}))]};
 const errors=[],downloads=[];
 const virtualConsole=new VirtualConsole();
 virtualConsole.on('jsdomError',error=>{if(!/navigation|scroll|media/i.test(error.message))errors.push(error.message);});
@@ -22,17 +22,23 @@ async function waitFor(fn){for(let i=0;i<100;i++){if(await fn())return;await new
  }});
  const w=dom.window,d=w.document;
  await new Promise(resolve=>w.addEventListener('load',resolve,{once:true}));
- assert.equal(d.querySelectorAll('.tutor-course-card').length,60);
- assert.equal(w.AcademyCourseLibrary.paths.length,12);
+ assert.equal(d.querySelectorAll('.tutor-course-card').length,24);
+ assert.equal(w.AcademyCourseLibrary.paths.length,18);
  const click=selector=>{const el=d.querySelector(selector);assert.ok(el,selector);el.click();};
  function input(selector,value){const el=d.querySelector(selector);assert.ok(el,selector);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));}
  async function route(hash){if(w.location.hash!==hash){const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));w.location.hash=hash;await changed;}await waitFor(()=>d.title.includes(hash.startsWith('#/works')?'我的作品':hash.includes('tutor')?'AI 教练课':hash.includes('artifacts')?'我的成果':'课程中心'));}
- click('[data-library-action="intent"][data-intent="life"]');assert.equal(d.querySelectorAll('.tutor-course-card').length,30);
+ click('[data-library-action="intent"][data-intent="life"]');assert.equal(d.querySelectorAll('.tutor-course-card').length,24);
  input('#course-search','字幕');assert.ok(d.querySelectorAll('.tutor-course-card').length>=1);
  assert.equal(d.querySelector('.tutor-course-card a[href*="subtitle-repair"]')!==null,true);
  click('[data-library-action="clear"]');click('.course-paths summary');click('[data-library-action="path"][data-path="audio-video"]');assert.equal(d.querySelectorAll('.tutor-course-card').length,6);
  click('[data-library-action="clear"]');
- for(const slug of ['campaign-poster','voiceover-script','language-roleplay']){await route('#/tutor/'+slug);assert.ok(d.querySelector('a[href="#/works/'+slug+'"]'));}
+ click('[data-library-action="page"][data-page="1"]');assert.match(d.querySelector('.course-pagination').textContent,/第 2\/5 页/);
+ const kind=d.querySelector('#course-kind');kind.value='project';kind.dispatchEvent(new w.Event('change',{bubbles:true}));
+ assert.equal(d.querySelectorAll('.tutor-course-card').length,12);
+ assert.ok(d.querySelector('a[href="#/tutor/project-life-video"]'));
+ assert.equal(d.querySelector('.course-pagination'),null);
+ click('[data-library-action="clear"]');
+ for(const slug of ['campaign-poster','voiceover-script','language-roleplay','project-life-video']){await route('#/tutor/'+slug);assert.ok(d.querySelector('a[href="#/works/'+slug+'"]'));}
  const fixtures=[
   ['image-edit-brief','我的改图作品',new File([Uint8Array.from([137,80,78,71,13,10,26,10])],'reference.png',{type:'image/png'}),'img.work-image'],
   ['voiceover-script','我的配音作品',new File(['RIFF-test-audio'],'voice.wav',{type:'audio/wav'}),'audio[controls]'],
@@ -49,7 +55,7 @@ async function waitFor(fn){for(let i=0;i<100;i++){if(await fn())return;await new
  await route('#/artifacts');click('[data-action="export"]');
  await waitFor(()=>downloads.some(blob=>blob.type.startsWith('application/json')));
  const backup=JSON.parse(await downloads.findLast(blob=>blob.type.startsWith('application/json')).text());
- assert.equal(backup.version,4);assert.equal(backup.courseWorks.length,3);
+ assert.equal(backup.version,5);assert.equal(backup.courseWorks.length,3);
  const store=w.AcademyCourseWorks.createStore(w.AcademyTutorCatalog,indexedDB);const saved=await store.list();await store.remove(saved[0].id);assert.equal((await store.list()).length,2);
  async function importBackup(value){const field=d.querySelector('#backup-file');Object.defineProperty(field,'files',{configurable:true,value:[new File([JSON.stringify(value)],'backup.json',{type:'application/json'})]});field.dispatchEvent(new w.Event('change',{bubbles:true}));await waitFor(()=>d.querySelector('#app-dialog').open);click('[data-action="restore-backup"]');await waitFor(()=>!d.querySelector('#app-dialog').open);}
  await importBackup(backup);assert.equal((await store.list()).length,3);
@@ -69,7 +75,7 @@ async function waitFor(fn){for(let i=0;i<100;i++){if(await fn())return;await new
  await store.replaceWith(before,()=>{sideEffect='new';},()=>{sideEffect='old';});
  assert.equal(sideEffect,'new');
  assert.deepEqual(errors,[]);
- console.log('PASS: DOM integration loads 60 courses, filters/routes, media save/preview elements, HTML escaping, full v4 byte restore and v3 retention.');
+ console.log('PASS: DOM integration loads 120 courses, filters/routes, media save/preview elements, HTML escaping, full v5 byte restore and v3 retention.');
  console.log('LIMIT: simulated DOM; no visual layout or codec playback verification.');
  dom.window.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});

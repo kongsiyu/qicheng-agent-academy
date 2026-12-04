@@ -12,6 +12,8 @@
   const HISTORY_TEXT_LIMIT = 16000;
   const REPLY_LIMIT = 3000;
   const TIMEOUT_MS = 25000;
+  const MAX_TIMEOUT_MS = 300000;
+  const MAX_IDLE_TIMEOUT_MS = 120000;
   const isLoopback = hostname => hostname === 'localhost' || hostname === '[::1]' || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(hostname);
   const noThink = ({ baseUrl, model }) => isLoopback(new URL(baseUrl).hostname) && /^qwen3(?:[.:-]|$)/i.test(model);
   const courses = new Map(catalog.map(course => [course.id, course]));
@@ -50,6 +52,23 @@
     return Object.assign(new Error(errors[code]), { code });
   }
 
+  function lengthError() {
+    return Object.assign(new Error('模型输出达到长度上限，报告未完整生成，请重试或缩小评审范围。'), { code: 'response' });
+  }
+  function diagnostic(phase,result,values={}) {
+    const type=(result?.headers?.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    const finish=['stop','length','tool_calls','function_call','content_filter','error'].includes(values.finishReason)?values.finishReason:values.finishReason?'other':null;
+    return {phase,hasChoices:values.hasChoices===true,finishReason:finish,contentType:['application/json','text/event-stream','text/plain','text/html','application/octet-stream'].includes(type)?type:'other',contentLength:Number.isSafeInteger(values.contentLength)&&values.contentLength>=0?values.contentLength:0,toolCallCount:Number.isSafeInteger(values.toolCallCount)&&values.toolCallCount>=0?Math.min(values.toolCallCount,100):0,...(values.wire?{sseEvents:values.wire.events,sseLines:values.wire.lines,sseDataLines:values.wire.dataLines,sseChoiceCount:values.wire.choices,sseEventTypes:values.wire.types.slice(),sseErrorCode:values.wire.errorCode,sseDone:values.wire.done,sseReadFailure:values.wire.readFailure,sseJsonFailure:values.wire.jsonFailure,sseUnknownLines:values.wire.unknownLines}:{} )};
+  }
+  function eventType(value){return ['message','error','ping','heartbeat','response.created','response.in_progress','response.output_text.delta','response.output_text.done','response.completed','response.failed','message_start','message_delta','message_stop','content_block_start','content_block_delta','content_block_stop'].includes(value)?value:'other';}
+  function errorCode(value){return ['server_error','rate_limit_exceeded','overloaded','overloaded_error','invalid_request_error','authentication_error','permission_error','model_not_found','timeout','upstream_error'].includes(value)?value:value?'other':null;}
+  function responseError(meta,error=fail('response')) { return Object.assign(error,{diagnostic:meta}); }
+  function contentText(value) {
+    if(typeof value==='string')return value;
+    if(!Array.isArray(value))return '';
+    return value.filter(part=>part&&['text','output_text'].includes(part.type)&&typeof part.text==='string').map(part=>part.text).join('');
+  }
+
   function normalizeConfig(raw) {
     if (typeof raw?.baseUrl !== 'string' || typeof raw.model !== 'string' ||
         (raw.key != null && typeof raw.key !== 'string')) return null;
@@ -82,9 +101,15 @@
     return historyLength <= HISTORY_TEXT_LIMIT;
   }
 
-  async function* responseChunks(result, limit = RESPONSE_BYTES) {
+  function discardBody(body) {
+    // Cancellation itself may be implemented by a stalled source. Do not make
+    // stopping a request wait for that source to acknowledge cancellation.
+    try { body?.cancel()?.catch(() => {}); } catch {}
+  }
+
+  async function* responseChunks(result, limit = RESPONSE_BYTES, activity) {
     if (!result.body || Number(result.headers.get('content-length')) > limit) {
-      await result.body?.cancel();
+      discardBody(result.body);
       throw fail('response');
     }
     const reader = result.body.getReader();
@@ -93,36 +118,48 @@
     let complete = false;
     try {
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await activity.wait(reader.read());
         if (done) break;
         bytes += value.byteLength;
         if (bytes > limit) throw fail('response');
+        if (value.byteLength) activity.touch();
         yield decoder.decode(value, { stream: true });
       }
       complete = true;
       yield decoder.decode();
-    } catch {
+    } catch (error) {
+      if (error?.code === 'timeout' || error?.code === 'cancelled') throw error;
       throw fail('response');
     } finally {
-      if (!complete) await reader.cancel().catch(() => {});
-      reader.releaseLock();
+      if (!complete) {
+        try { reader.cancel().catch(() => {}); } catch {}
+      }
+      try { reader.releaseLock(); } catch {}
     }
   }
 
-  async function readJson(result) {
+  async function readJson(result, activity) {
     let text = '';
-    for await (const chunk of responseChunks(result)) text += chunk;
+    try { for await (const chunk of responseChunks(result, RESPONSE_BYTES, activity)) text += chunk; }
+    catch(error){if(error?.code==='response'&&!error.diagnostic)throw responseError(diagnostic('json-parse',result,{contentLength:text.length}),error);throw error;}
     try {
       return JSON.parse(text);
     } catch {
-      throw fail('response');
+      throw responseError(diagnostic('json-parse',result,{contentLength:text.length}));
     }
   }
 
-  async function* eventData(result) {
+  async function* eventData(result, activity,wire) {
     let pending = '';
     let data = [];
-    for await (const chunk of responseChunks(result, STREAM_BYTES)) {
+    let name = '';
+    function countLine(line) {
+      wire.lines++;
+      if (line.startsWith('data:')) {wire.dataLines++;data.push(line.slice(5).replace(/^ /, ''));}
+      else if(line.startsWith('event:')){name=eventType(line.slice(6).trim());if(!wire.types.includes(name)&&wire.types.length<6)wire.types.push(name);}
+      else if(line&&!line.startsWith(':')&&!line.startsWith('id:')&&!line.startsWith('retry:'))wire.unknownLines++;
+    }
+    for await (const chunk of responseChunks(result, STREAM_BYTES, activity)) {
       pending += chunk;
       let newline;
       while ((newline = pending.search(/[\r\n]/)) >= 0) {
@@ -130,15 +167,17 @@
         const line = pending.slice(0, newline);
         const separator = pending.startsWith('\r\n', newline) ? 2 : 1;
         pending = pending.slice(newline + separator);
-        if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+        countLine(line);
         if (!line && data.length) {
-          yield data.join('\n');
+          wire.events++;
+          yield {payload:data.join('\n'),name};
           data = [];
         }
+        if(!line)name='';
       }
     }
-    if (pending.startsWith('data:')) data.push(pending.slice(5).replace(/^ /, '').replace(/\r$/, ''));
-    if (data.length) yield data.join('\n');
+    if(pending)countLine(pending.replace(/\r$/, ''));
+    if (data.length) {wire.events++;yield {payload:data.join('\n'),name};}
   }
 
   function replyTextPrefix(content) {
@@ -172,50 +211,100 @@
     return '';
   }
 
-  async function readStream(result, onDelta) {
+  async function readStream(result, onDelta, activity) {
     let content = '';
     let visible = '';
-    for await (const payload of eventData(result)) {
+    let hasChoices=false,finishReason=null;
+    const toolIndexes=new Set();
+    const wire={events:0,lines:0,dataLines:0,choices:0,types:[],errorCode:null,done:false,readFailure:false,jsonFailure:false,unknownLines:0};
+    const meta=phase=>diagnostic(phase,result,{hasChoices,finishReason,contentLength:content.length,toolCallCount:toolIndexes.size,wire});
+    try {for await (const {payload,name} of eventData(result, activity,wire)) {
       if (!payload.trim()) continue;
-      if (payload.trim() === '[DONE]') break;
+      if (payload.trim() === '[DONE]') {wire.done=true;break;}
       let event;
       try {
         event = JSON.parse(payload);
       } catch {
-        throw fail('response');
+        wire.jsonFailure=true;
+        throw responseError(meta('sse-format'),Object.assign(new Error('模型服务返回的 SSE 事件无法解析，请重试；已保存的工具结果仍保留。'),{code:'response'}));
       }
-      if (event?.error) throw fail('provider');
+      if(typeof event?.type==='string'){const type=eventType(event.type);if(!wire.types.includes(type)&&wire.types.length<6)wire.types.push(type);}
+      if (name==='error'||event?.error||event?.type==='error'||event?.type==='response.failed') {wire.errorCode=errorCode(event?.error?.code||event?.error?.type||event?.response?.error?.code||event?.response?.error?.type||event?.code);throw responseError(meta('sse-format'),fail('provider'));}
+      if(!event||typeof event!=='object'||Array.isArray(event)||(!Array.isArray(event.choices)&&!['ping','heartbeat'].includes(event.type)&&!['ping','heartbeat'].includes(name)))throw responseError(meta('sse-format'),Object.assign(new Error('模型服务的 SSE 事件未包含当前聊天接口的 choices 字段，请检查接口协议；已保存的工具结果仍保留。'),{code:'response'}));
+      if(Array.isArray(event?.choices)){hasChoices=true;wire.choices+=event.choices.length;}
       const choice = Array.isArray(event?.choices) ? event.choices.find(item => item && (item.index ?? 0) === 0) : null;
-      const text = choice?.delta?.content;
-      if (typeof text !== 'string' || !text) continue;
+      if(choice?.finish_reason)finishReason=choice.finish_reason;
+      if(Array.isArray(choice?.delta?.tool_calls))choice.delta.tool_calls.forEach((call,index)=>toolIndexes.add(Number.isInteger(call?.index)?call.index:index));
+      if (choice?.finish_reason === 'length') throw responseError(meta('json-parse'),lengthError());
+      const text = contentText(choice?.delta?.content);
+      if (!text) continue;
       content += text;
-      if (content.length > RESPONSE_BYTES) throw fail('response');
+      if (content.length > RESPONSE_BYTES) throw responseError(meta('json-parse'));
       if (typeof onDelta !== 'function') continue;
       const prefix = replyTextPrefix(content);
-      if (prefix.length > REPLY_LIMIT) throw fail('response');
+      if (prefix.length > REPLY_LIMIT) throw responseError(meta('json-parse'));
       if (prefix.length > visible.length) {
         visible = prefix;
         onDelta(visible);
       }
+    }}catch(error){if(error?.code==='timeout'||error?.code==='cancelled'||error.diagnostic)throw error;wire.readFailure=true;throw responseError(meta('sse-format'));}
+    if(!content.trim()){
+      const wrongProtocol=wire.unknownLines>0||wire.types.some(type=>!['message','ping','heartbeat'].includes(type));
+      throw responseError(meta(wrongProtocol?'sse-format':'empty-content'),Object.assign(new Error(wrongProtocol?'模型服务返回的事件流与当前聊天接口协议不一致，已保存的工具结果仍保留。':'模型服务返回了空事件流，没有可用的聊天回复，请重试；已保存的工具结果仍保留。'),{code:'response'}));
     }
-    return content;
+    return {content,diagnostic:meta('json-parse')};
   }
 
-  function parseReply(content) {
-    if (typeof content !== 'string' || !content.trim()) throw fail('response');
+  function parseReply(value) {
+    const content=typeof value==='string'?value:value?.content;
+    const meta=typeof value==='object'?value.diagnostic:undefined;
+    if (typeof content !== 'string' || !content.trim()) throw responseError(meta||{phase:'empty-content',hasChoices:false,finishReason:null,contentType:'other',contentLength:0,toolCallCount:0});
     try {
       return JSON.parse(content.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
     } catch {
-      throw fail('response');
+      throw responseError(meta||{phase:'json-parse',hasChoices:false,finishReason:null,contentType:'other',contentLength:content.length,toolCallCount:0});
     }
   }
 
   async function withConnection(raw, options, run) {
     const config = normalizeConfig(raw);
     if (!config) throw fail('config');
+    if (!options || typeof options !== 'object') throw fail('request');
+    const timeoutMs = Object.hasOwn(options,'timeoutMs') ? options.timeoutMs : TIMEOUT_MS;
+    const idleTimeoutMs = Object.hasOwn(options,'idleTimeoutMs') ? options.idleTimeoutMs : Math.min(TIMEOUT_MS, timeoutMs);
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > MAX_TIMEOUT_MS ||
+        !Number.isInteger(idleTimeoutMs) || idleTimeoutMs < 1000 || idleTimeoutMs > MAX_IDLE_TIMEOUT_MS || idleTimeoutMs > timeoutMs ||
+        (options.signal && (typeof options.signal.addEventListener !== 'function' || typeof options.signal.removeEventListener !== 'function' || typeof options.signal.aborted !== 'boolean'))) throw fail('request');
     const fetchModel = options.fetch || globalThis.fetch;
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
+    const controller = new AbortController(), signal = controller.signal;
+    let totalTimer, idleTimer, abortKind = '', finished = false;
+    function abort(kind) {
+      if (finished || signal.aborted) return;
+      abortKind = kind;
+      controller.abort();
+    }
+    function throwIfAborted() { if (signal.aborted) throw fail(abortKind || 'cancelled'); }
+    function touch() {
+      if (finished || signal.aborted) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => abort('timeout'), idleTimeoutMs);
+    }
+    function wait(value) {
+      if (signal.aborted) {
+        Promise.resolve(value).catch(() => {});
+        return Promise.reject(fail(abortKind || 'cancelled'));
+      }
+      return new Promise((resolve,reject) => {
+        const onAbort = () => reject(fail(abortKind || 'cancelled'));
+        signal.addEventListener('abort',onAbort,{once:true});
+        Promise.resolve(value).then(result => {signal.removeEventListener('abort',onAbort);resolve(result);},error => {signal.removeEventListener('abort',onAbort);reject(error);});
+      });
+    }
+    const onUserAbort = () => abort('cancelled');
+    options.signal?.addEventListener('abort',onUserAbort,{once:true});
+    if (options.signal?.aborted) onUserAbort();
+    else { totalTimer = setTimeout(() => abort('timeout'), timeoutMs); touch(); }
+    const activity = {wait,touch};
     const headers = { 'Content-Type': 'application/json' };
     if (config.key) headers.Authorization = `Bearer ${config.key}`;
     const endpoint = config.baseUrl + '/chat/completions';
@@ -223,26 +312,30 @@
     async function request(body) {
       let response;
       try {
-        response = await fetchModel(endpoint, {
+        throwIfAborted();
+        touch();
+        response = await wait(fetchModel(endpoint, {
           method: 'POST', headers, signal, redirect: 'error', credentials: 'omit',
           cache: 'no-store', referrerPolicy: 'no-referrer', body: JSON.stringify({
             model: config.model, stream: false, temperature: 0.2, ...body
           })
-        });
+        }));
+        touch();
       } catch {
+        throwIfAborted();
         throw fail('connection');
       }
       if ([401, 403].includes(response.status)) {
-        await response.body?.cancel();
+        discardBody(response.body);
         throw fail('authentication');
       }
       return response;
     }
 
-    async function completion(body, onDelta) {
+    async function completion(body, onDelta,emptyRetry=true) {
       let response = await request(body);
       while ([400, 422].includes(response.status) && (body.stream || body.response_format?.type === 'json_schema')) {
-        const details = await readJson(response).catch(() => null);
+        const details = await readJson(response, activity).catch(error => { throwIfAborted(); return null; });
         const error = details?.error;
         const feedback = [error?.param, error?.message, error].filter(value => typeof value === 'string').join(' ');
         if (body.response_format?.type === 'json_schema' && /response_format|json_schema/i.test(feedback)) {
@@ -253,24 +346,38 @@
         response = await request(body);
       }
       if (!response.ok) {
-        if (!response.bodyUsed) await response.body?.cancel();
+        if (!response.bodyUsed) discardBody(response.body);
         throw fail('provider');
       }
       if (/^text\/event-stream(?:\s*;|$)/i.test(response.headers.get('content-type') || '')) {
-        return readStream(response, onDelta);
+        try { return await readStream(response, onDelta, activity); }
+        catch(error){
+          const meta=error?.diagnostic;
+          if(emptyRetry&&error?.code==='response'&&meta?.phase==='empty-content'&&meta.contentLength===0&&meta.toolCallCount===0&&meta.sseChoiceCount===0&&!meta.sseReadFailure&&!meta.sseJsonFailure&&!meta.sseErrorCode){
+            try{return await completion(body,onDelta,false);}catch(retried){if(retried.diagnostic)retried.diagnostic={...retried.diagnostic,sseEmptyRetried:true};throw retried;}
+          }
+          if(error?.code==='response'&&!error.diagnostic)throw responseError(diagnostic('sse-format',response),error);throw error;
+        }
       }
-      const value = await readJson(response);
-      const content = value?.choices?.[0]?.message?.content;
-      if (typeof content !== 'string' || !content.trim()) throw fail('response');
-      return content;
+      const value = await readJson(response, activity);
+      const choice = value?.choices?.[0];
+      const content=contentText(choice?.message?.content);
+      const meta=diagnostic(content.trim()?'json-parse':'empty-content',response,{hasChoices:Array.isArray(value?.choices),finishReason:choice?.finish_reason,contentLength:content.length,toolCallCount:Array.isArray(choice?.message?.tool_calls)?choice.message.tool_calls.length:0});
+      if (choice?.finish_reason === 'length') throw responseError(meta,lengthError());
+      if (!content.trim()) throw responseError(meta);
+      return {content,diagnostic:meta};
     }
 
     try {
-      return await run(config, completion);
+      throwIfAborted();
+      return await wait(run(config, completion));
     } catch (error) {
-      if (options.signal?.aborted) throw fail('cancelled');
-      if (timeout.aborted) throw fail('timeout');
+      if (signal.aborted) throw fail(abortKind || 'cancelled');
       throw error;
+    } finally {
+      finished = true;
+      clearTimeout(totalTimer);clearTimeout(idleTimer);
+      options.signal?.removeEventListener('abort',onUserAbort);
     }
   }
 
@@ -279,6 +386,58 @@
       const content = noThink(settings) ? '请只回复 OK。\n/no_think' : '请只回复 OK。';
       await completion({ messages: [{ role: 'user', content }], max_tokens: 32 });
       return { model: settings.model };
+    });
+  }
+
+  // Shared structured transport. options.timeoutMs bounds the entire operation
+  // (1s..300s); idleTimeoutMs bounds first response/body silence (1s..120s and
+  // <= total). Headers and non-empty chunks reset idle, never the total budget.
+  // Defaults remain 25s; surfaces explicitly opt into longer generation waits.
+  // Each surface validates its own returned fields before updating records.
+  async function requestJSON(config, input, options = {}) {
+    if (!input || typeof input.system!=='string' || !input.system.trim() || input.system.length>64000 ||
+        typeof input.message!=='string' || !input.message.trim() || input.message.length>MESSAGE_LIMIT ||
+        !Array.isArray(input.history) || input.history.length>HISTORY_LIMIT ||
+        typeof input.name!=='string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(input.name) ||
+        !input.schema || typeof input.schema!=='object' || Array.isArray(input.schema) ||
+        !Number.isInteger(input.maxTokens) || input.maxTokens<32 || input.maxTokens>8000) throw fail('request');
+    let length=0;
+    for(const item of input.history){
+      if(!item || !['user','assistant'].includes(item.role) || typeof item.text!=='string' || !item.text.trim() || item.text.length>4000)throw fail('request');
+      length+=item.text.length;
+    }
+    if(length>HISTORY_TEXT_LIMIT)throw fail('request');
+    try { if(JSON.stringify(input.schema).length>30000)throw fail('request'); }
+    catch { throw fail('request'); }
+    return withConnection(config,options,async(settings,completion)=>{
+      const body={
+        max_tokens:input.maxTokens,
+        stream:typeof options.onDelta==='function',
+        response_format:{type:'json_schema',json_schema:{name:input.name,strict:true,schema:input.schema}},
+        messages:[{role:'system',content:input.system},...input.history.map(item=>({role:item.role,content:item.text})),
+          {role:'user',content:noThink(settings)?input.message.trim()+'\n/no_think':input.message.trim()}]
+      };
+      const completed=await completion(body,options.onDelta);
+      let parsed;
+      try{parsed=parseReply(completed);}
+      catch(failure){
+        if(failure?.code!=='response'||failure.diagnostic?.phase!=='json-parse'||failure.diagnostic?.finishReason==='length'||!completed.content?.trim())throw failure;
+        const pendingTools=input.name==='workshop_project_coach'&&input.schema?.properties?.toolCalls?.type==='array';
+        const repair='将上一条助手回复严格转换为下列JSON schema，所有required字段必须齐全；数组字段没有已有内容时返回[]，不要只返回text。只修复格式并保留原意、已有事实和实际工具结果；不要重新规划或提出新工具操作，不补事实，不重复已执行操作。'+(pendingTools?'本条回复中的工具尚未执行；若原意要求使用当前可用产品工具，请保留对应待执行toolCalls和完整参数，不得把它改成让学员等待回执。只有执行器的真实结果可证明已执行；调用将由Agent验证、去重及执行。':'toolCalls必须为空数组；需要后续操作时只在text中说明待继续，不在格式修复中执行。')+'只返回完整JSON，不要Markdown围栏或解释。\nJSON schema：\n'+JSON.stringify(input.schema);
+        let repaired;
+        try{
+          repaired=await completion({...body,stream:false,messages:[...body.messages,{role:'assistant',content:completed.content},{role:'user',content:noThink(settings)?repair+'\n/no_think':repair}]});
+          parsed=parseReply(repaired);
+          if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw responseError(repaired.diagnostic);
+          if(Array.isArray(input.schema.required)&&input.schema.required.some(key=>!Object.hasOwn(parsed,key)))throw responseError(repaired.diagnostic);
+          if(Object.hasOwn(parsed,'toolCalls')&&(!Array.isArray(parsed.toolCalls)||!pendingTools&&parsed.toolCalls.length))throw responseError(repaired.diagnostic);
+        }catch(error){
+          if(error?.code==='response')throw Object.assign(new Error('模型回复格式修复未成功，已成功的工具结果和原消息仍保留，可重试或继续。'),{code:'response',diagnostic:error.diagnostic||failure.diagnostic,formatRepairAttempted:true});
+          throw error;
+        }
+      }
+      if(!parsed || typeof parsed!=='object' || Array.isArray(parsed))throw responseError(completed.diagnostic);
+      return parsed;
     });
   }
 
@@ -333,5 +492,5 @@
     });
   }
 
-  return { normalizeConfig, reply, testConnection };
+  return { normalizeConfig, reply, testConnection, requestJSON };
 });

@@ -5,7 +5,8 @@ window.createCourseLibraryUI = function (ctx) {
   const L = window.AcademyCourseLibrary;
   const counts=()=>`工作 ${courses.filter(course=>course.domain==='work').length} 门 / 生活 ${courses.filter(course=>course.domain==='life').length} 门`;
   let preferences = L.blankPreferences();
-  const blankFilters = () => ({intent:'all',query:'',topic:'',level:'',minutes:'',path:'',status:''});
+  const blankFilters = () => ({intent:'all',query:'',topic:'',level:'',minutes:'',path:'',status:'',kind:'',page:0});
+  const pageSize=24;
   let filters = blankFilters();
   let storageWarning = '';
   function loadPreferences() {
@@ -40,13 +41,16 @@ window.createCourseLibraryUI = function (ctx) {
   }
   function card(course, record) {
     const favorite = preferences.favorites.includes(course.slug);
-    return `<article class="tutor-course-card surface-card"><div class="course-card-top"><span class="course-topic">${course.domain==='work'?'工作':'生活'} · ${esc(L.topics[course.topic])}</span><button type="button" class="course-favorite" data-library-action="favorite" data-slug="${course.slug}" aria-pressed="${favorite}" aria-label="${favorite?'取消收藏':'收藏'}：${esc(course.title)}">${icon('star')}</button></div><div class="tutor-course-copy"><h3>${esc(course.title)}</h3><p>${esc(course.summary)}</p></div><p class="course-outcome">做出：${esc(course.outcome)}</p><div class="course-card-bottom"><span>${course.level} · 约 ${course.minutes} 分钟</span><a class="button secondary" href="#/tutor/${course.slug}">${record.label} ${icon('arrow')}</a></div>${record.started?`<p class="course-resume-note">${record.complete?'课程练习已完成，可回看对话':`已走完 ${record.value}/${record.total} 个环节，继续上次学习`}</p>`:''}</article>`;
+    return `<article class="tutor-course-card surface-card"><div class="course-card-top"><span class="course-topic">${course.kind==='project'?'综合项目 · ':''}${course.domain==='work'?'工作':'生活'} · ${esc(L.topics[course.topic])}</span><button type="button" class="course-favorite" data-library-action="favorite" data-slug="${course.slug}" aria-pressed="${favorite}" aria-label="${favorite?'取消收藏':'收藏'}：${esc(course.title)}">${icon('star')}</button></div><div class="tutor-course-copy"><h3>${esc(course.title)}</h3><p>${esc(course.summary)}</p></div><p class="course-outcome">做出：${esc(course.outcome)}</p>${course.kind==='project'?`<details class="course-prerequisites"><summary>建议先练 ${course.prerequisites.length} 门相关课</summary>${course.prerequisites.map(slug=>`<a class="text-link" href="#/tutor/${slug}">${esc(courses.find(item=>item.slug===slug).title)}</a>`).join('')}</details>`:''}<div class="course-card-bottom"><span>${course.level} · 约 ${course.minutes} 分钟</span><a class="button secondary" href="#/tutor/${course.slug}">${record.label} ${icon('arrow')}</a></div>${record.started?`<p class="course-resume-note">${record.complete?'课程练习已完成，可回看对话':`已走完 ${record.value}/${record.total} 个环节，继续上次学习`}</p>`:''}</article>`;
   }
   function results() {
     const progress = records();
     const selected = L.filterCourses(courses,filters,preferences,progress);
+    const pages=Math.max(1,Math.ceil(selected.length/pageSize));
+    filters.page=Math.max(0,Math.min(filters.page,pages-1));
+    const start=filters.page*pageSize,visible=selected.slice(start,start+pageSize);
     const count = `<p class="course-result-count" role="status">找到 ${selected.length} 门课 · 全部 ${courses.length} 门，${counts()}</p>`;
-    return count + (selected.length ? `<div class="tutor-course-list">${selected.map(course=>card(course,progress[course.slug])).join('')}</div>` : `<div class="empty-state"><h3>暂时没有匹配的课程</h3><p>可以换个关键词，或清除筛选看看全部课程。</p><button type="button" class="button secondary" data-library-action="clear">清除筛选</button></div>`);
+    return count + (selected.length ? `<div class="tutor-course-list">${visible.map(course=>card(course,progress[course.slug])).join('')}</div>${pages>1?`<nav class="course-pagination" aria-label="课程分页"><button type="button" class="button secondary small" data-library-action="page" data-page="${filters.page-1}" ${filters.page===0?'disabled':''}>上一页</button><span>第 ${filters.page+1}/${pages} 页 · ${start+1}–${start+visible.length} 门</span><button type="button" class="button secondary small" data-library-action="page" data-page="${filters.page+1}" ${filters.page===pages-1?'disabled':''}>下一页</button></nav>`:''}` : `<div class="empty-state"><h3>暂时没有匹配的课程</h3><p>可以换个关键词，或清除筛选看看全部课程。</p><button type="button" class="button secondary" data-library-action="clear">清除筛选</button></div>`);
   }
   function selectOptions(values, value, placeholder) {
     return `<option value="">${placeholder}</option>` + values.map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${esc(label)}</option>`).join('');
@@ -56,7 +60,7 @@ window.createCourseLibraryUI = function (ctx) {
     return `<div class="section-heading"><div><h2 id="tutor-catalog-title">AI 教练课</h2><p class="field-hint">选一个想完成的任务。先看示范，再跟着做、改一次错，最后换材料练习。</p></div><button type="button" class="button ghost small" data-library-action="preferences">设置兴趣 ${icon('settings')}</button></div>
       <div class="course-intents" aria-label="学习方向">${[['all','全部课程'],...L.intents.map(item=>[item.id,item.title])].map(([id,title])=>`<button type="button" class="filter-button ${filters.intent===id?'active':''}" data-library-action="intent" data-intent="${id}" aria-pressed="${filters.intent===id}">${title}</button>`).join('')}</div>
       <details class="course-paths" ${filters.path?'open':''}><summary>不知道从哪开始？选一条学习路线${filters.path?' · 已选：'+esc(L.paths.find(path=>path.id===filters.path).title):' · '+L.paths.length+' 条路线'}</summary><div class="course-path-grid">${L.paths.map(path=>`<button type="button" class="course-path ${filters.path===path.id?'active':''}" data-library-action="path" data-path="${path.id}" aria-pressed="${filters.path===path.id}"><strong>${esc(path.title)}</strong><span>${path.slugs.filter(slug=>progress[slug]?.complete).length}/${path.slugs.length} 门已完成</span><p>${esc(path.description)}</p></button>`).join('')}</div></details>
-      <div class="course-toolbar"><label class="course-search"><span class="sr-only">搜索课程</span><input id="course-search" class="form-input" type="search" maxlength="100" placeholder="搜课程、任务或成果，例如旅行、英语、表格" value="${esc(filters.query)}"></label><label><span class="sr-only">课程主题</span><select class="form-select" id="course-topic">${selectOptions(Object.entries(L.topics),filters.topic,'全部主题')}</select></label><label><span class="sr-only">课程难度</span><select class="form-select" id="course-level">${selectOptions([['入门','入门'],['进阶','进阶']],filters.level,'全部难度')}</select></label><label><span class="sr-only">课程时长</span><select class="form-select" id="course-minutes">${selectOptions([['15','15 分钟以内'],['20','20 分钟以内']],filters.minutes,'全部时长')}</select></label><label><span class="sr-only">学习状态</span><select class="form-select" id="course-status">${selectOptions([['favorites','我的收藏'],['started','正在学习'],['complete','已完成']],filters.status,'全部状态')}</select></label><button class="button ghost small" type="button" data-library-action="clear">清除筛选</button></div>
+      <div class="course-toolbar"><label class="course-search"><span class="sr-only">搜索课程</span><input id="course-search" class="form-input" type="search" maxlength="100" placeholder="搜课程、任务或成果，例如旅行、英语、表格" value="${esc(filters.query)}"></label><label><span class="sr-only">课程主题</span><select class="form-select" id="course-topic">${selectOptions(Object.entries(L.topics),filters.topic,'全部主题')}</select></label><label><span class="sr-only">课程难度</span><select class="form-select" id="course-level">${selectOptions([['入门','入门'],['进阶','进阶']],filters.level,'全部难度')}</select></label><label><span class="sr-only">课程形式</span><select class="form-select" id="course-kind">${selectOptions([['lesson','场景短课'],['project','综合项目']],filters.kind,'全部形式')}</select></label><label><span class="sr-only">课程时长</span><select class="form-select" id="course-minutes">${selectOptions([['15','15 分钟以内'],['20','20 分钟以内'],['30','30 分钟以内']],filters.minutes,'全部时长')}</select></label><label><span class="sr-only">学习状态</span><select class="form-select" id="course-status">${selectOptions([['favorites','我的收藏'],['started','正在学习'],['complete','已完成']],filters.status,'全部状态')}</select></label><button class="button ghost small" type="button" data-library-action="clear">清除筛选</button></div>
       ${filters.path?`<p class="field-hint">按「${esc(L.paths.find(path=>path.id===filters.path).title)}」的建议顺序展示。<button type="button" class="text-link" data-library-action="clear">查看全部课程</button></p>`:''}${storageWarning?`<p class="field-hint" role="status">${esc(storageWarning)}</p>`:''}<div id="course-results">${results()}</div>`;
   }
   function catalog() { return `<section id="course-center" class="tutor-course-catalog" aria-labelledby="tutor-catalog-title">${centerContents()}</section>`; }
@@ -91,6 +95,10 @@ window.createCourseLibraryUI = function (ctx) {
     const target=event.target.closest('[data-library-action]');
     if (!target) return;
     const {libraryAction:action,slug,intent,path}=target.dataset;
+    if(action==='page'){
+      const page=Number(target.dataset.page);
+      if(Number.isInteger(page)&&page>=0){filters.page=page;main.querySelector('#course-results').innerHTML=results();main.querySelector('#course-center').scrollIntoView({block:'start',behavior:'smooth'});}
+    }
     if (action==='preferences') preferencesDialog();
     if (action==='favorite' && courses.some(course=>course.slug===slug)) {
       preferences.favorites=preferences.favorites.includes(slug)?preferences.favorites.filter(value=>value!==slug):[...preferences.favorites,slug];
@@ -116,11 +124,12 @@ window.createCourseLibraryUI = function (ctx) {
   document.addEventListener('input',event=>{
     if (event.target.id!=='course-search') return;
     filters.query=event.target.value.slice(0,100);
+    filters.page=0;
     main.querySelector('#course-results').innerHTML=results();
   });
   document.addEventListener('change',event=>{
-    const key={'course-topic':'topic','course-level':'level','course-minutes':'minutes','course-status':'status'}[event.target.id];
-    if (key) { filters[key]=event.target.value; main.querySelector('#course-results').innerHTML=results(); }
+    const key={'course-topic':'topic','course-level':'level','course-minutes':'minutes','course-status':'status','course-kind':'kind'}[event.target.id];
+    if (key) { filters[key]=event.target.value;filters.page=0; main.querySelector('#course-results').innerHTML=results(); }
   });
   document.addEventListener('submit',event=>{
     if (event.target.id!=='course-preferences-form') return;
@@ -139,7 +148,7 @@ window.createCourseLibraryUI = function (ctx) {
         if (location.hash===`#/tutor/${course.slug}`) toast('另一标签页已更新这门课，已载入最新对话并保留输入。');
       } catch { return; }
     }
-    if (!location.hash.startsWith('#/tutor/')) ctx.render();
+    if (['overview','route','artifacts','settings'].includes(location.hash.split('/')[1])) ctx.render();
     onProgress();
   });
   return {

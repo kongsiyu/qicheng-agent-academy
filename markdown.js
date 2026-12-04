@@ -17,6 +17,44 @@
   const parser = new root.marked.Marked({
     gfm: true,
     breaks: true,
+    extensions: [{
+      name: 'chinesePunctuationStrong',
+      level: 'inline',
+      start(source) {
+        const index = source.indexOf('**');
+        return index >= 0 ? index : undefined;
+      },
+      tokenizer(source) {
+        // CommonMark treats punctuation before a closing delimiter followed by
+        // a letter as non-closing. Chinese report labels commonly use exactly
+        // that form. Recognize only a bounded, single-line inline span here;
+        // code blocks/codespans, escapes and link destinations stay with their
+        // normal Marked tokenizers instead of rewriting the raw document.
+        if (!source.startsWith('**') || !source[2] || /[\s*]/.test(source[2])) return;
+        const limit = Math.min(source.length, 2004);
+        for (let index = 2; index < limit; index += 1) {
+          const char = source[index];
+          if (char === '\n' || char === '\r') return;
+          if (char === '\\') { index += 1; continue; }
+          // Use Marked's pure matching rules to skip protected inline ranges.
+          // Stars inside a link destination/title or codespan are not closers.
+          let protectedRaw;
+          const remaining = source.slice(index, limit);
+          if (char === '`') protectedRaw = this.lexer.tokenizer.codespan(remaining)?.raw;
+          else if (char === '[' || char === '!') protectedRaw = this.lexer.tokenizer.rules.inline.link.exec(remaining)?.[0];
+          else if (char === '<') protectedRaw = this.lexer.tokenizer.rules.inline.tag.exec(remaining)?.[0];
+          if (protectedRaw) {
+            if (/[\r\n]/.test(protectedRaw)) return;
+            index += protectedRaw.length - 1;
+            continue;
+          }
+          if (char !== '*' || source[index + 1] !== '*') continue;
+          if (!/[，。；：！？、（）【】《》〈〉「」『』“”‘’〔〕［］｛｝…—｜]/u.test(source[index - 1]) || !/^[\p{L}\p{N}]/u.test(source.slice(index + 2))) return;
+          const text = source.slice(2, index);
+          return { type: 'strong', raw: source.slice(0, index + 2), text, tokens: this.lexer.inlineTokens(text) };
+        }
+      }
+    }],
     renderer: {
       html({ text, block }) {
         return block ? `<pre>${escape(text)}</pre>\n` : escape(text);

@@ -522,7 +522,7 @@ button.text-link { border: 0; background: none; padding: 0; cursor: pointer; fon
 .course-path strong { display: block; font-size: 13px; }
 .course-path span { display: block; margin: 5px 0; font-size: 11px; color: var(--accent); }
 .course-path p { font-size: 12px; color: var(--body); }
-.course-toolbar { display: grid; grid-template-columns: minmax(210px,2fr) repeat(4,minmax(100px,1fr)) auto; align-items: center; gap: 10px; margin: 20px 0 12px; }
+.course-toolbar { display: grid; grid-template-columns: minmax(210px,2fr) repeat(5,minmax(95px,1fr)) auto; align-items: center; gap: 10px; margin: 20px 0 12px; }
 .course-toolbar > label { min-width: 0; }
 .course-toolbar .form-input, .course-toolbar .form-select { font-size: 12px; }
 .course-toolbar .button { white-space: nowrap; }
@@ -538,6 +538,13 @@ button.text-link { border: 0; background: none; padding: 0; cursor: pointer; fon
 .tutor-artifacts { margin-bottom: 28px; }
 .tutor-artifacts .artifact-card h3 { margin: 12px 0 6px; font-size: 17px; }
 .tutor-work-link { margin: 16px 0 8px; }
+.course-prerequisites { font-size: 12px; color: var(--muted); }
+.course-prerequisites summary { cursor: pointer; }
+.course-prerequisites a, .project-course-info a { display: flex; margin: 9px 0; }
+.project-course-info { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.project-course-info > summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.course-pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 16px; margin: 24px 0; }
+.course-pagination > span { font-size: 12px; color: var(--muted); }
 .work-editor { padding: clamp(18px,3vw,28px); margin-bottom: 28px; border: 1px solid var(--line); border-radius: 14px; }
 .work-editor > h2 { font-size: 19px; }
 .work-editor > .field-hint { margin: 8px 0 20px; }
@@ -567,6 +574,7 @@ button.text-link { border: 0; background: none; padding: 0; cursor: pointer; fon
   .course-recommendations { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 680px) {
+  .tutor-work-hint { display: none; }
   .course-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .course-toolbar .form-input, .course-toolbar .form-select { font-size: 14px; }
   .course-card-bottom > .button, .course-favorite { min-height: 44px; }

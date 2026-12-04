@@ -1,9 +1,9 @@
 /* Course discovery and portable tutor records. No model credentials are stored here. */
 (function (root, factory) {
-  const api = factory();
+  const api = factory(typeof module === 'object' && module.exports ? require('./course-expansion.js') : root.AcademyCourseExpansion);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AcademyCourseLibrary = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (expansion) {
   'use strict';
   const storageKey = 'qicheng.course-library.v1';
   const topics = {
@@ -78,10 +78,11 @@
     ['family-interview','life','family',25,'进阶','一份保留时间不确定性的家庭采访提纲'],
     ['language-roleplay','life','learning',25,'进阶','一段本人完成并修订的出行英语对话'],
     ['personal-webpage','life','creative',25,'进阶','一份有明确联系入口的个人网页稿'],
-    ['notes-review','life','personal',20,'入门','一份包含检索练习和错题重练的复习包']
+    ['notes-review','life','personal',20,'入门','一份包含检索练习和错题重练的复习包'],
+    ...expansion.rows
   ];
   const metadata = Object.fromEntries(rows.map(([slug, domain, topic, minutes, level, outcome], index) =>
-    [slug, {domain, topic, minutes, level, outcome, version: 1, reviewedAt: index<30?'2026-11-30':'2026-12-03'}]));
+    [slug, {domain, topic, minutes, level, outcome, kind:expansion.prerequisites[slug]?'project':'lesson', prerequisites:expansion.prerequisites[slug] || [], version: 1, reviewedAt: index<30?'2026-11-30':'2026-12-03'}]));
   const paths = [
     {id:'office', title:'把办公小事做好', description:'通知、邮件、待办和周报，从清楚表达开始。', domain:'work', slugs:['clarify-requirements','meeting','chat-change','customer-email','weekly-report','fact-review']},
     {id:'analysis', title:'把资料变成判断依据', description:'整理数据，统一口径，再提出有依据的建议。', domain:'work', slugs:['table-cleanup','conversion-rate','supplier-quotes','customer-feedback','research-brief','fact-review']},
@@ -94,7 +95,13 @@
     {id:'visual-content', title:'做一套有依据的视觉内容', description:'先保留商品事实，再安排画面、文案和汇报。', domain:'work', slugs:['product-image-brief','campaign-poster','chart-choice','presentation-story','marketing-calendar','fact-review']},
     {id:'audio-video', title:'从素材到音视频作品', description:'排故事顺序，练配音和字幕，再核对剪辑是否改意。', domain:'life', slugs:['photo-selection','life-video-storyboard','voiceover-script','subtitle-repair','podcast-edit-plan','travel-journal']},
     {id:'family-memory', title:'整理一份家庭记忆', description:'采访、选片、编排和局部修图，保留真实与不确定。', domain:'life', slugs:['family-interview','photo-selection','memory-album','image-edit-brief','story-picture-book','personal-knowledge']},
-    {id:'personal-project', title:'完成自己的兴趣小项目', description:'练习、解释、复习和展示，做出能继续完善的作品。', domain:'life', slugs:['hobby-practice','concept-explainer','notes-review','language-roleplay','story-picture-book','personal-webpage']}
+    {id:'personal-project', title:'完成自己的兴趣小项目', description:'练习、解释、复习和展示，做出能继续完善的作品。', domain:'life', slugs:['hobby-practice','concept-explainer','notes-review','language-roleplay','story-picture-book','personal-webpage']},
+    {id:'reliable-data', title:'从数据规则到经营汇报', description:'把公式、校验和指标口径串起来，交付经营报告。', domain:'work', slugs:['spreadsheet-formulas','data-validation','metric-dictionary','funnel-diagnosis','experiment-readout','project-operations-report']},
+    {id:'reliable-automation', title:'让流程能检查也能恢复', description:'从流程与字段开始，用异常用例检查审核和恢复。', domain:'work', slugs:['process-map','knowledge-retrieval-test','automation-field-mapping','automation-recovery','feedback-workflow-design','project-feedback-automation']},
+    {id:'team-delivery', title:'把团队方法交给接手人', description:'写清步骤、版本、资源和复盘，最后做一次完整交接。', domain:'work', slugs:['sop-writing','document-versioning','team-handoff','resource-scheduling','project-retrospective','project-team-onboarding']},
+    {id:'learning-evidence', title:'用真实练习改进学习', description:'读论证、先自测、本人试讲，再用项目检查方法。', domain:'life', slugs:['reading-argument','study-self-test','speaking-rehearsal','notes-review','learning-exploration','project-personal-learning']},
+    {id:'creative-production', title:'把创作要求变成制作包', description:'先定结构与限制，再安排可拍摄、可试听的作品。', domain:'life', slugs:['personal-logo-brief','comic-dialogue','music-brief','video-shot-list','photo-restoration-plan','project-life-video']},
+    {id:'practical-living', title:'用清单和核查完成生活项目', description:'从物品、费用和路线条件，练到完整搬家项目。', domain:'life', slugs:['home-inventory','subscription-audit','recipe-scaling','travel-accessibility','itinerary-map-check','project-home-move']}
   ];
   const blankPreferences = () => ({intent:'all', interests:[], favorites:[]});
   function normalizePreferences(raw) {
@@ -117,17 +124,19 @@
     const query = (filters.query || '').normalize('NFKC').toLocaleLowerCase().trim();
     const result = courses.filter(course => matchesIntent(course, filters.intent) &&
       (!filters.topic || course.topic === filters.topic) && (!filters.level || course.level === filters.level) &&
+      (!filters.kind || course.kind === filters.kind) &&
       (!filters.minutes || course.minutes <= Number(filters.minutes)) &&
       (!path || path.slugs.includes(course.slug)) &&
       (filters.status !== 'favorites' || preferences.favorites.includes(course.slug)) &&
       (filters.status !== 'started' || records[course.slug]?.started && !records[course.slug]?.complete) &&
       (filters.status !== 'complete' || records[course.slug]?.complete) &&
-      (!query || [course.title,course.summary,course.outcome,topics[course.topic],course.domain==='work'?'工作':'生活 日常',course.level].join(' ').normalize('NFKC').toLocaleLowerCase().includes(query)));
+      (!query || [course.title,course.summary,course.outcome,topics[course.topic],course.domain==='work'?'工作':'生活 日常',course.kind==='project'?'综合项目':'场景短课',course.level].join(' ').normalize('NFKC').toLocaleLowerCase().includes(query)));
     return path ? result.sort((a,b)=>path.slugs.indexOf(a.slug)-path.slugs.indexOf(b.slug)) : result;
   }
   function recommend(courses, preferences, records = {}, count = 3) {
-    return courses.filter(course=>matchesIntent(course,preferences.intent) && !records[course.slug]?.complete)
-      .map((course,index)=>({course,index,score:(records[course.slug]?.started?10:0)+(preferences.interests.includes(course.topic)?4:0)+(course.level==='入门'?1:0)}))
+    return courses.filter(course=>matchesIntent(course,preferences.intent) && !records[course.slug]?.complete &&
+      (course.kind!=='project' || records[course.slug]?.started || course.prerequisites.every(slug=>records[slug]?.complete)))
+      .map((course,index)=>({course,index,score:(records[course.slug]?.started?10:0)+(preferences.interests.includes(course.topic)?4:0)+(course.kind==='project'?3:0)+(course.level==='入门'?1:0)}))
       .sort((a,b)=>b.score-a.score || a.index-b.index).slice(0,count).map(item=>item.course);
   }
   const chatKey = course => 'qicheng.tutor.' + course.id + '.chat.v1';

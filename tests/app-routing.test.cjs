@@ -39,7 +39,7 @@ function boot(hash) {
   };
   sandbox.window=sandbox;
   vm.createContext(sandbox);
-  for(const name of ['content.js','curriculum.js','scenario-courses.js','quality-core.js','workflow-content.js','workflow-core.js','core.js','assets/vendor/marked.umd.js','markdown.js','workflow.js','tutor-content.js','tutor-courses-office.js','tutor-courses-analysis.js','tutor-courses-skills.js','tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','tutor-courses-work-next.js','tutor-courses-media.js','tutor-courses-life-next.js','course-library.js','course-works.js','tutor-catalog.js','tutor-provider.js','tutor.js','course-library-ui.js','course-works-ui.js']) vm.runInContext(source(name),sandbox,{filename:name});
+  for(const name of ['content.js','curriculum.js','scenario-courses.js','quality-core.js','workflow-content.js','workflow-core.js','core.js','assets/vendor/marked.umd.js','markdown.js','workflow.js','tutor-content.js','tutor-courses-office.js','tutor-courses-analysis.js','tutor-courses-skills.js','tutor-courses-work.js','tutor-courses-life.js','tutor-courses-personal.js','tutor-courses-work-next.js','tutor-courses-media.js','tutor-courses-life-next.js','tutor-courses-work-advanced.js','tutor-courses-life-advanced.js','tutor-courses-projects.js','course-expansion.js','course-library.js','course-works.js','tutor-catalog.js','tutor-provider.js','tutor.js','course-library-ui.js','course-works-ui.js','workshop-content.js','workshop-catalog.js','workshop-core.js','workshop-project.js','workshop-review.js','workshop-preview.js','workshop-coach.js','workshop-ui.js']) vm.runInContext(source(name),sandbox,{filename:name});
   vm.runInContext(String.raw`
     var initial = AgentLearningCore.createState(AgentCourseContent);
     initial.tasks.meeting.mode='practice';
@@ -159,9 +159,18 @@ function boot(hash) {
   assert.match(catalog,/AI 教练课[\s\S]*开始上课[\s\S]*自主学习/);
   assert.match(catalog,/href="#\/tutor\/meeting"/);
   assert.doesNotMatch(catalog,/id="tutor-input"/);
-  assert.equal((catalog.match(/class="tutor-course-card /g)||[]).length,60);
+  assert.equal((catalog.match(/class="tutor-course-card /g)||[]).length,24);
+  assert.match(catalog,/找到 120 门课/);
+  const catalogPages=[catalog];
+  for(let page=1;page<5;page++){
+    await app.library('page',{page:String(page)});
+    catalogPages.push(app.nodes.get('#course-results').innerHTML);
+  }
+  const listed=catalogPages.flatMap(html=>[...html.matchAll(/data-library-action="favorite" data-slug="([^"]+)"/g)].map(match=>match[1]));
+  assert.equal(listed.length,120);
+  assert.equal(new Set(listed).size,120,'pagination reaches every course exactly once');
   for(const course of app.sandbox.AcademyTutorCatalog) {
-    assert.ok(catalog.includes('href="#/tutor/'+course.slug+'"'));
+    assert.ok(listed.includes(course.slug));
     app.render('#/tutor/'+course.slug);
     const classroom=app.nodes.get('#main').innerHTML;
     assert.ok(classroom.includes(course.title));
@@ -179,12 +188,19 @@ function boot(hash) {
   assert.match(app.nodes.get('#main').innerHTML,/23 节短课 · 12 个任务包/);
   app.render('#/route');
   await app.library('intent',{intent:'life'});
-  assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,30);
+  assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,24);
+  assert.match(app.nodes.get('#course-center').innerHTML,/找到 60 门课/);
   assert.match(app.nodes.get('#course-center').innerHTML,/weekend-trip/);
   assert.doesNotMatch(app.nodes.get('#course-center').innerHTML,/href="#\/tutor\/meeting"/);
   await app.library('path',{path:'learning'});
   assert.equal((app.nodes.get('#course-center').innerHTML.match(/class="tutor-course-card /g)||[]).length,6,'a cross-domain path clears the previous life intent');
   assert.match(app.nodes.get('#course-center').innerHTML,/href="#\/tutor\/prompt-testing"/);
+  await app.library('clear');
+  await app.library('page',{page:'3'});
+  await app.change({id:'course-kind',value:'project'});
+  assert.equal((app.nodes.get('#course-results').innerHTML.match(/class="tutor-course-card /g)||[]).length,12);
+  assert.match(app.nodes.get('#course-results').innerHTML,/project-life-video/);
+  assert.match(app.nodes.get('#course-results').innerHTML,/建议先练/);
   await app.library('clear');
   await app.input({id:'course-search',value:'行李',nextElementSibling:null});
   assert.match(app.nodes.get('#course-results').innerHTML,/packing-list/);
@@ -198,7 +214,8 @@ function boot(hash) {
   assert.match(app.nodes.get('#course-results').innerHTML,/weekly-menu/);
   await app.click('export');
   const backup=JSON.parse(await app.files.at(-1).text());
-  assert.equal(backup.version,4);
+  assert.equal(backup.version,5);
+  assert.ok(backup.workshops['personal-site']);
   assert.deepEqual(backup.courseWorks,[]);
   assert.deepEqual(backup.courseLibrary.favorites,['weekly-menu']);
   assert.equal(Object.hasOwn(backup,'tutorChats'),true);

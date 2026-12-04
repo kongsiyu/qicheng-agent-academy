@@ -115,6 +115,7 @@ window.createTutorUI = function (ctx) {
     rememberKey = Boolean(remember && config?.key);
     modelAnswered = false;
     requestError = '';
+    window.dispatchEvent(new CustomEvent('academy-model-config-changed'));
     if (isCurrent()) {
       refreshOutgoing();
       updateComposer();
@@ -235,7 +236,7 @@ window.createTutorUI = function (ctx) {
     loadModelConfig();
     resumeAcceptedAnswer();
     const expanded = !window.matchMedia?.('(max-width: 900px)').matches;
-    main.innerHTML = `<div class="tutor-page">
+    main.innerHTML = `${ctx.supportBanner?.() || ''}<div class="tutor-page">
       <div class="tutor-chat-layout">
         <section class="tutor-chat" aria-labelledby="tutor-title">
           <header class="tutor-chat-header">
@@ -262,14 +263,15 @@ window.createTutorUI = function (ctx) {
           </form>
         </section>
         <aside class="tutor-sidebar" aria-label="课程信息">
+          ${content.kind==='project'?`<details class="project-course-info surface-card" ${expanded?'open':''}><summary>综合项目 · 建议先练 ${content.prerequisites.length} 门课</summary><p class="field-hint">本项目约 ${content.minutes} 分钟。</p>${content.prerequisites.map(slug=>`<a class="text-link" href="#/tutor/${slug}">${esc(window.AcademyTutorCatalog.find(course=>course.slug===slug).title)}</a>`).join('')}<p class="field-hint">可直接开始，或先补齐相关方法，再交付一份一致的项目包。</p></details>`:''}
           <details class="tutor-outline" ${expanded ? 'open' : ''}>
             <summary><span>课程大纲</span><span class="tutor-current-lesson">${esc(currentLesson())}</span></summary>
             <div class="tutor-progress">${progressMarkup()}</div>
             <ol class="tutor-stages">${stagesMarkup()}</ol>
-            <a class="button secondary small tutor-work-link" href="#/works/${content.slug}">保存自己的作品 ${icon('folder')}</a>
-            <p class="field-hint">文字、图片、音频或短视频，都可以留在作品区。</p>
             <button type="button" class="tutor-restart" data-tutor-action="restart">重新开始</button>
           </details>
+          <a class="button secondary small tutor-work-link" href="#/works/${content.slug}">保存自己的作品 ${icon('folder')}</a>
+          <p class="field-hint tutor-work-hint">文字、图片、音频或短视频，都可以留在作品区。</p>
         </aside>
       </div>
     </div>`;
@@ -533,6 +535,7 @@ window.createTutorUI = function (ctx) {
 
   return {
     href, render,
+    configureModel: showModelSettings,
     snapshot: () => JSON.parse(JSON.stringify(state)),
     replaceState(record, {preserveInput = false} = {}) {
       const draft = preserveInput && isCurrent() ? [state.outbox,field()?.value].filter(Boolean).join('\n').slice(0,messageLimit) : '';

@@ -1,0 +1,43 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>浏览器Python运行验证</title><style>body{font:16px system-ui;max-width:1000px;margin:36px auto;padding:0 20px;color:#19283b}button{font:inherit;padding:10px 16px;margin:4px}textarea{width:100%;height:250px;box-sizing:border-box;font:13px monospace}pre{white-space:pre-wrap;background:#eef2f6;padding:16px;border-radius:10px}img{max-width:560px}a{display:block;margin:8px}#result{overflow-wrap:anywhere}</style><h1>浏览器Python运行验证</h1><p>实际产品Worker运行，不调用本机Python、模型或业务系统。合成CSV由页面明确传入；结果仅在本机预览/下载。</p><div><button id="core">标准库：CSV与精确金额</button><button id="packages">pandas＋Excel＋PNG</button><button id="main">标准 main 入口</button><button id="missing">缺少指定输出</button><button id="error">真实异常</button><button id="loop">无限循环（手动停止）</button><button id="timeout">无限循环（1秒时限）</button><button id="cancel">停止当前运行</button></div><h2>将执行的脚本</h2><textarea id="code" readonly></textarea><h2>状态</h2><pre id="events"></pre><h2>实际结果</h2><div id="result"></div><script src="../../workshop-python.js?v=native-main-20261204-5"></script><script>
+const scripts={core:String.raw`from pathlib import Path
+import csv
+from decimal import Decimal
+rows=list(csv.DictReader(Path('/input/orders.csv').open(encoding='utf-8-sig')))
+known=sum((Decimal(r['amount']) for r in rows if r['amount']!=''), Decimal('0'))
+unknown=sum(r['amount']=='' for r in rows)
+with Path('/output/result.csv').open('w',newline='',encoding='utf-8') as f:
+    w=csv.DictWriter(f,fieldnames=['order_id','channel','amount']);w.writeheader();w.writerows(rows)
+Path('/output/report.md').write_text(f'# 实际运行结果\n已知金额：{known:.2f}\n未知金额：{unknown}条\n首编号：{rows[0]["order_id"]}\n',encoding='utf-8')
+print(f'known={known:.2f}; unknown={unknown}; first={rows[0]["order_id"]}')`,packages:String.raw`from pathlib import Path
+import pandas as pd
+import openpyxl
+import matplotlib
+matplotlib.use('Agg')
+from matplotlib import pyplot as plt
+frame=pd.read_csv('/input/orders.csv',dtype=str,keep_default_na=False)
+assert frame.iloc[0]['order_id']=='0001'
+assert frame.iloc[2]['amount']==''
+wb=openpyxl.Workbook();ws=wb.active;ws.title='Orders'
+ws.append(list(frame.columns))
+for row in frame.itertuples(index=False,name=None): ws.append(list(row))
+wb.save('/output/orders.xlsx')
+check=openpyxl.load_workbook('/output/orders.xlsx');assert check.active['A2'].value=='0001'
+frame.to_csv('/output/checked.csv',index=False)
+plt.figure(figsize=(5,3));plt.bar(['first','second'],[.1,.2]);plt.ylabel('Amount');plt.tight_layout();plt.savefig('/output/amounts.png');plt.close()
+Path('/output/versions.md').write_text(f'# Package execution\npandas {pd.__version__}\nopenpyxl {openpyxl.__version__}\nmatplotlib {matplotlib.__version__}\nfirst={check.active["A2"].value}\n',encoding='utf-8')
+print('packages and actual XLSX/PNG output completed')`,main:String.raw`from pathlib import Path
+def main():
+    assert __name__ == '__main__'
+    assert __file__ == '/input/__workshop__.py'
+    Path('/output/main-entry.md').write_text(f'# Main entry ran\nname={__name__}\nfile={__file__}\n',encoding='utf-8')
+    print('standard main guard executed')
+if __name__ == '__main__':
+    main()`,missing:String.raw`from pathlib import Path
+Path('/output/present.md').write_text('this file exists',encoding='utf-8')
+print('script ran, but the requested reports/missing.csv was not created')`,error:`raise ValueError('synthetic-runtime-error')`,loop:`while True:
+    pass`,timeout:`while True:
+    pass`};
+let controller;const code=document.querySelector('#code'),events=document.querySelector('#events'),result=document.querySelector('#result');
+async function start(kind){controller?.abort();controller=new AbortController();code.value=scripts[kind];events.textContent='';result.replaceChildren();const input=new TextEncoder().encode('order_id,channel,amount\n0001,A,0.10\n0002,A,0.20\n0003,B,\n');try{const value=await AcademyWorkshopPython.run({code:scripts[kind],inputs:[{id:'orders',name:'orders.csv',bytes:input.buffer}],packages:kind==='packages'?['pandas','openpyxl','matplotlib']:[],...(kind==='missing'?{outputPaths:['reports/missing.csv']}:{})},{signal:controller.signal,timeoutMs:kind==='timeout'?1000:30000,onEvent(e){if(e.type==='phase'||e.type==='resource')events.textContent+=e.message+'\n';if(e.type==='logs')events.textContent+='[stdout] '+e.stdout+'\n[stderr] '+e.stderr+'\n';}});const pre=document.createElement('pre');pre.textContent=JSON.stringify({...value,files:value.files.map(f=>({name:f.name,mime:f.mime,size:f.bytes.byteLength}))},null,2);result.append(pre);result.dataset.status=value.status;for(const file of value.files){const blob=new Blob([file.bytes],{type:file.mime}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name.split('/').pop();a.textContent='下载 '+file.name+' ('+file.bytes.byteLength+' bytes)';result.append(a);if(file.mime==='image/png'){const image=document.createElement('img');image.src=url;image.alt='实际Python生成的图表';result.append(image);}}window.lastPythonResult=value;}catch(e){result.textContent=e.code+': '+e.message;result.dataset.status='error';}}
+for(const kind of Object.keys(scripts))document.querySelector('#'+kind).onclick=()=>start(kind);document.querySelector('#cancel').onclick=()=>controller?.abort();
+</script></html>

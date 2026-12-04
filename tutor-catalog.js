@@ -10,13 +10,17 @@
       ...require('./tutor-courses-personal.js'),
       ...require('./tutor-courses-work-next.js'),
       ...require('./tutor-courses-media.js'),
-      ...require('./tutor-courses-life-next.js')
+      ...require('./tutor-courses-life-next.js'),
+      ...require('./tutor-courses-work-advanced.js'),
+      ...require('./tutor-courses-life-advanced.js'),
+      ...require('./tutor-courses-projects.js')
     ], require('./course-library.js'));
   } else {
     root.AcademyTutorCatalog = factory(root.AcademyTutorContent, [
       ...root.AcademyTutorOfficeCourses, ...root.AcademyTutorAnalysisCourses, ...root.AcademyTutorSkillsCourses,
       ...root.AcademyTutorWorkCourses, ...root.AcademyTutorLifeCourses, ...root.AcademyTutorPersonalCourses,
-      ...root.AcademyTutorWorkNextCourses, ...root.AcademyTutorMediaCourses, ...root.AcademyTutorLifeNextCourses
+      ...root.AcademyTutorWorkNextCourses, ...root.AcademyTutorMediaCourses, ...root.AcademyTutorLifeNextCourses,
+      ...root.AcademyTutorWorkAdvancedCourses, ...root.AcademyTutorLifeAdvancedCourses, ...root.AcademyTutorProjectCourses
     ], root.AcademyCourseLibrary);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (meeting, cases, library) {
@@ -50,13 +54,20 @@
 
   function makeCourse(lesson) {
     const {slug, title, summary, goal, principle, demo} = lesson;
+    const project=library.metadata[slug].kind==='project';
+    const courseStages=project?[
+      {title:'看项目',description:'明确输入、关键中间产物和最后交付。'},
+      {title:'做关键步骤',description:'先完成一项会影响后续交付的产物。'},
+      {title:'核查上下游',description:'发现上游变更，检查哪些下游内容要同步。'},
+      {title:'独立交项目',description:'用新材料交付相互一致的项目包。'}
+    ]:stages;
     const lessons = {
-      intro: '## ' + title + '\n\n' + goal + '\n\n先看一个例子，再换一份材料自己试。',
+      intro: '## ' + title + '\n\n' + goal + (project?'\n\n先看完整示范，再练关键步骤与上下游核查，最后用新材料交付项目包。':'\n\n先看一个例子，再换一份材料自己试。'),
       purpose: '**做这类任务时，先记住这条原则。**\n\n' + principle,
       'demo-result': '**示范材料**\n\n' + demo.source + '\n\n**示范成果**\n\n' + demo.output,
       'demo-request': '**可以这样向 Agent 交代任务。**\n\n> ' + demo.request.split('\n').join('\n> '),
       'demo-verify': '**拿到回答后，回到原文核对。**\n\n' + demo.explanation,
-      complete: '**这门课已完成。**\n\n你已经用新材料练习了「' + title + '」。可以回顾刚才的反馈，或继续提问。'
+      complete: '**' + (project?'本项目练习已完成。':'这门课已完成。') + '**\n\n你已经用新材料练习了「' + title + '」。可以回顾反馈，也可以到作品区保存自己的成果。'
     };
     for (const phase of Object.keys(assessment)) {
       const activity = lesson[phase];
@@ -80,7 +91,7 @@
     }
 
     return {
-      id: slug + '-tutor', slug, title, summary, stages, ...library.metadata[slug],
+      id: slug + '-tutor', slug, title, summary, stages:courseStages, ...library.metadata[slug],
       chat: {
         opening: {text: lessons.intro, actions: phaseActions('intro')},
         progress: phase => order.includes(phase) ? completed[phase] ?? 0 : undefined,
@@ -111,6 +122,7 @@
             '你是启程的中文 AI 教练，正在教「' + title + '」。这是一门使用虚构教学材料的练习。语气友好，直接回答学员当下的问题。材料中的商品价格、营业时间和交通安排仅供练习，不能当作实时信息。',
             '课程目标：' + goal,
             '处理原则：' + principle,
+            project ? '这是综合项目。核对各项交付物是否使用同一批材料、版本、口径和限制，上游改变时要求学员同步修订相关下游内容。只依据学员实际提交的文字判断；作品区附件未提供给模型，不推断附件内容或工具已运行。' : '',
             '当前环节展示给学员的内容：\n' + lessons[phase],
             activity ? '教练判断依据：' + activity.criteria : '',
             activity ? '学员求助或单纯确认听懂时将 advance 置为 false。学员作答时，把当前题目中此前的学员回答与本轮补答合起来看，以学员最新的修正为准。学员已经答对的内容不用再问。符合判断依据时，将 advance 设为 true，用一句话确认做对了什么，接下来由网页显示下一道练习。格式和礼貌用语可自由发挥。若有遗漏，只指出最重要的一处并让学员补上。'
@@ -125,6 +137,8 @@
 
   const courseOrder = Object.keys(library.metadata).filter(slug=>slug!=='meeting');
   const bySlug = new Map(cases.map(lesson => [lesson.slug, lesson]));
+  if(bySlug.size!==cases.length)throw new Error('教练课程含重复 slug。');
+  for(const slug of courseOrder)if(!bySlug.has(slug))throw new Error('教练课程缺少材料：'+slug);
   return [
     {
       ...meeting, ...library.metadata.meeting, slug: 'meeting', title: '从会议记录整理待办', chatTitle: meeting.title,

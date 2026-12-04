@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { normalizeConfig, reply, testConnection } = require('../tutor-provider.js');
+const { normalizeConfig, reply, testConnection, requestJSON } = require('../tutor-provider.js');
 const catalog = require('../tutor-catalog.js');
 
 const config = { baseUrl: 'http://127.0.0.1:11434/v1/', model: 'qwen3:4b' };
@@ -28,7 +28,7 @@ function eventStream(wire) {
 
 test('loads course-specific materials and supports every new course progression', async () => {
   const newCourses = catalog.filter(course => course.slug !== 'meeting');
-  assert.equal(newCourses.length, 59);
+  assert.equal(newCourses.length, 119);
   assert.equal(new Set(catalog.map(course => course.id)).size, catalog.length);
   for (const course of newCourses) {
     const {chat} = course;
@@ -257,4 +257,303 @@ test('labels a user cancellation separately from connection failures', async () 
   }) });
   controller.abort();
   await assert.rejects(promise, { code: 'cancelled' });
+});
+
+test('shares structured model transport with the workshop without course-specific gates',async()=>{
+  const schema={type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false};
+  const request={system:'根据当前真实资料陪学员做个人网站。',message:'给读书会朋友看，先展示笔记。',history:[{role:'assistant',text:'你希望谁来看网站？'}],name:'workshop_coach',schema,maxTokens:1000};
+  const result=await requestJSON(config,request,{fetch:async(url,init)=>{
+    const body=JSON.parse(init.body);
+    assert.equal(url,'http://127.0.0.1:11434/v1/chat/completions');
+    assert.equal(body.messages[0].content,request.system);
+    assert.equal(body.messages[1].content,request.history[0].text);
+    assert.match(body.messages[2].content,/读书会朋友/);
+    assert.equal(body.max_tokens,1000);assert.equal(body.response_format.json_schema.name,'workshop_coach');
+    assert.deepEqual(body.response_format.json_schema.schema,schema);
+    assert.equal(init.credentials,'omit');assert.equal(init.redirect,'error');
+    return modelReply({text:'先说说你想展示哪两份笔记。'});
+  }});
+  assert.deepEqual(result,{text:'先说说你想展示哪两份笔记。'});
+});
+
+test('streams workshop text while preserving structured changes for final validation',async()=>{
+  const value={text:'我把你提供的介绍整理到右侧了。',changes:[{section:'brief',field:'purpose',value:'分享笔记并邀请交流'}],focus:'content',courses:[]};
+  const json=JSON.stringify(value),deltas=[];
+  const wire=[event({content:json.slice(0,15)}),event({content:json.slice(15)}),'data: [DONE]\r\n\r\n'].join('');
+  const result=await requestJSON(config,{system:'只根据学员资料更新草稿。',message:'分享笔记。',history:[],name:'workshop',schema:{type:'object'},maxTokens:1200},{fetch:async()=>eventStream(wire),onDelta:partial=>deltas.push(partial)});
+  assert.deepEqual(result,value);assert.equal(deltas.at(-1),value.text);
+});
+
+test('rejects invalid structured requests before network and rejects a non-object result',async()=>{
+  const input={system:'实战上下文',message:'你好',history:[],name:'workshop',schema:{type:'object'},maxTokens:1000};
+  for(const patch of [{system:''},{message:'x'.repeat(1201)},{history:[{role:'system',text:'绕过'}]},{name:'bad name'},{schema:[]},{maxTokens:10000}]){
+    let reached=false;
+    await assert.rejects(()=>requestJSON(config,{...input,...patch},{fetch:async()=>{reached=true;return modelReply({text:'wrong'});}}),error=>error.code==='request');
+    assert.equal(reached,false);
+  }
+  await assert.rejects(()=>requestJSON(config,input,{fetch:async()=>modelReply([])}),error=>error.code==='response');
+});
+
+const workshopRequest={system:'根据真实项目生成代码，未运行的如实说明。',message:'继续制作这一版。',history:[],name:'workshop_files',schema:{type:'object'},maxTokens:6000};
+const flush=async()=>{for(let index=0;index<24;index++)await Promise.resolve();};
+function controlledBody(type='text/event-stream',status=200){
+  let controller,cancelled=0;
+  const body=new ReadableStream({start(value){controller=value;},cancel(){cancelled++;return new Promise(()=>{});}});
+  return {response:new Response(body,{status,headers:{'Content-Type':type}}),send:text=>controller.enqueue(new TextEncoder().encode(text)),close:()=>controller.close(),cancelled:()=>cancelled};
+}
+
+test('an explicitly budgeted workshop stream remains active beyond 25 seconds while bytes arrive',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const stream=controlledBody(),updates=[];let signal;
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:180000,idleTimeoutMs:60000,onDelta:value=>updates.push(value),fetch:async(_url,init)=>{signal=init.signal;return stream.response;}});
+  await flush();
+  t.mock.timers.tick(30000);stream.send(event({content:'{"text":"正在生成代码。",'}));await flush();
+  assert.equal(signal.aborted,false);assert.deepEqual(updates,['正在生成代码。']);
+  t.mock.timers.tick(50000);stream.send(': provider heartbeat\n\n');await flush();
+  assert.equal(signal.aborted,false,'non-empty heartbeat bytes count as transfer activity');
+  t.mock.timers.tick(50000);stream.send(event({content:'"artifacts":[]}'}));stream.send('data: [DONE]\n\n');stream.close();
+  assert.deepEqual(await pending,{text:'正在生成代码。',artifacts:[]});
+  t.mock.timers.tick(300000);assert.equal(signal.aborted,false,'completed requests clear both timers');
+});
+
+test('the idle budget covers a silent first response even when a fetch mock ignores AbortSignal',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});let signal;
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:180000,idleTimeoutMs:60000,fetch:(_url,init)=>{signal=init.signal;return new Promise(()=>{});}});
+  const rejection=assert.rejects(pending,{code:'timeout'});await flush();
+  t.mock.timers.tick(59999);await flush();assert.equal(signal.aborted,false);
+  t.mock.timers.tick(1);await rejection;assert.equal(signal.aborted,true);
+});
+
+test('idle timeout after headers is mapped correctly for streamed, buffered and fallback-error bodies',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const fixture of [{type:'text/event-stream',status:200},{type:'application/json',status:200},{type:'application/json',status:400}]){
+    const body=controlledBody(fixture.type,fixture.status);let calls=0;
+    const pending=requestJSON(config,workshopRequest,{timeoutMs:180000,idleTimeoutMs:60000,onDelta(){},fetch:async()=>{calls++;return body.response;}});
+    const rejection=assert.rejects(pending,{code:'timeout'});await flush();
+    t.mock.timers.tick(50000);body.send(fixture.type==='text/event-stream'?': heartbeat\n\n':' ');await flush();
+    t.mock.timers.tick(59999);await flush();assert.equal(body.cancelled(),0,'fresh body bytes extend idle after headers');
+    t.mock.timers.tick(1);await rejection;await flush();assert.equal(body.cancelled(),1,'a hanging source cancel must not stall timeout delivery');
+    assert.equal(calls,1,'a timed-out 400 body must not be swallowed and retried');
+  }
+});
+
+test('continuous stream activity cannot extend the total generation deadline',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});const body=controlledBody();let signal;
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:180000,idleTimeoutMs:60000,onDelta(){},fetch:async(_url,init)=>{signal=init.signal;return body.response;}});
+  const rejection=assert.rejects(pending,{code:'timeout'});await flush();
+  for(let index=0;index<3;index++){t.mock.timers.tick(50000);body.send(': active\n\n');await flush();assert.equal(signal.aborted,false);}
+  t.mock.timers.tick(29999);await flush();assert.equal(signal.aborted,false);
+  t.mock.timers.tick(1);await rejection;assert.equal(signal.aborted,true);
+});
+
+test('stream-to-buffer fallback shares the original total budget rather than restarting it',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});const buffered=controlledBody('application/json');const modes=[];let firstResponse;
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:90000,idleTimeoutMs:60000,onDelta(){},fetch:async(_url,init)=>{modes.push(JSON.parse(init.body).stream);if(modes.length===1)return new Promise(resolve=>{firstResponse=resolve;});return buffered.response;}});
+  const rejection=assert.rejects(pending,{code:'timeout'});await flush();
+  t.mock.timers.tick(50000);firstResponse(Response.json({error:{param:'stream',message:'stream unsupported'}},{status:400}));await flush();
+  assert.deepEqual(modes,[true,false]);
+  t.mock.timers.tick(39999);await flush();assert.equal(buffered.cancelled(),0);
+  t.mock.timers.tick(1);await rejection;await flush();assert.equal(buffered.cancelled(),1);
+});
+
+test('manual cancellation immediately stops stalled body reads and remains distinct from timeout',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});const body=controlledBody(),controller=new AbortController();
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:180000,idleTimeoutMs:60000,signal:controller.signal,onDelta(){},fetch:async()=>body.response});
+  const rejection=assert.rejects(pending,{code:'cancelled'});await flush();controller.abort();await rejection;await flush();assert.equal(body.cancelled(),1);
+  t.mock.timers.tick(300000);
+  let reached=false;const alreadyAborted=new AbortController();alreadyAborted.abort();
+  await assert.rejects(requestJSON(config,workshopRequest,{signal:alreadyAborted.signal,fetch:async()=>{reached=true;return modelReply({text:'unexpected'});}}),{code:'cancelled'});
+  assert.equal(reached,false);
+});
+
+test('course calls keep the 25-second total limit and successful calls release cancellation resources',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});const body=controlledBody();let signal;
+  const pending=reply(config,input,{onDelta(){},fetch:async(_url,init)=>{signal=init.signal;return body.response;}});
+  const rejection=assert.rejects(pending,{code:'timeout'});await flush();t.mock.timers.tick(20000);body.send(': active\n\n');await flush();t.mock.timers.tick(5000);await rejection;assert.equal(signal.aborted,true);
+  const external=new AbortController();let completedSignal;
+  await requestJSON(config,workshopRequest,{signal:external.signal,timeoutMs:180000,idleTimeoutMs:60000,fetch:async(_url,init)=>{completedSignal=init.signal;return modelReply({text:'完成'});}});
+  external.abort();t.mock.timers.tick(300000);assert.equal(completedSignal.aborted,false,'settled operations remove user listeners and timeout timers');
+});
+
+test('invalid explicit timeout budgets are rejected before any network call',async()=>{
+  const invalid=[{timeoutMs:0},{timeoutMs:999},{timeoutMs:300001},{timeoutMs:1500.5},{timeoutMs:null},{timeoutMs:'180000'},{idleTimeoutMs:120001},{idleTimeoutMs:999},{timeoutMs:1000,idleTimeoutMs:1001},{idleTimeoutMs:null}];
+  for(const patch of invalid){let reached=false;await assert.rejects(requestJSON(config,workshopRequest,{...patch,fetch:async()=>{reached=true;return modelReply({text:'unexpected'});}}),{code:'request'});assert.equal(reached,false);}
+});
+
+const lengthMessage='模型输出达到长度上限，报告未完整生成，请重试或缩小评审范围。';
+const isLengthFailure=error=>{assert.equal(error.code,'response');assert.equal(error.message,lengthMessage);return true;};
+test('an SSE final length event without delta content rejects a truncated report after partial feedback',async()=>{
+  const updates=[];
+  const wire=event({content:'{"text":"这轮报告还没有完整生成。","artifacts":[{"id":"report","content":"一部分'})+
+    'data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'length'}]})+'\n\ndata: [DONE]\n\n';
+  let returned=false;
+  await assert.rejects(requestJSON(config,workshopRequest,{onDelta:text=>updates.push(text),fetch:async()=>eventStream(wire)}).then(value=>{returned=true;return value;}),isLengthFailure);
+  assert.equal(updates.at(-1),'这轮报告还没有完整生成。');assert.equal(returned,false,'partial artifacts are never handed to a surface for saving');
+});
+
+test('complete streamed JSON marked length is still rejected, including a finish reason on the content event',async()=>{
+  const value={text:'模型给出一段看似完整的报告。',artifacts:[{id:'report',kind:'note',title:'报告',content:'# 当前结果',path:''}]};
+  const json=JSON.stringify(value);
+  for(const wire of [
+    event({content:json})+'data: '+JSON.stringify({choices:[{index:0,finish_reason:'length'}]})+'\n\ndata: [DONE]\n\n',
+    'data: '+JSON.stringify({choices:[{index:0,delta:{content:json},finish_reason:'length'}]})+'\n\ndata: [DONE]\n\n'
+  ])await assert.rejects(requestJSON(config,workshopRequest,{onDelta(){},fetch:async()=>eventStream(wire)}),isLengthFailure);
+});
+
+test('buffered reports marked length reject both incomplete and syntactically complete JSON rather than masquerading as a final report',async()=>{
+  for(const content of ['{"text":"报告还在生成','{"text":"语法完整也不代表模型正常完成。","artifacts":[]}']){
+    const fetch=async()=>Response.json({choices:[{finish_reason:'length',message:{content}}]});
+    await assert.rejects(requestJSON(config,workshopRequest,{fetch}),isLengthFailure);
+  }
+  const valid={text:'这份报告正常结束。',artifacts:[]};
+  const completed=await requestJSON(config,workshopRequest,{fetch:async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(valid)}}]})});
+  assert.deepEqual(completed,valid);
+});
+
+test('empty buffered native tool-call responses expose only safe structural diagnostics',async()=>{
+  const privateText='DO_NOT_ECHO_NATIVE_TOOL_PAYLOAD_OR_KEY';
+  const cases=[
+    {value:{choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[{id:privateText,type:'function',function:{name:privateText,arguments:JSON.stringify({secret:privateText})}}]}}]},expected:{hasChoices:true,finishReason:'tool_calls',toolCallCount:1}},
+    {value:{choices:[{finish_reason:'stop',message:{content:''}}]},expected:{hasChoices:true,finishReason:'stop',toolCallCount:0}},
+    {value:{output:privateText,reasoning:privateText},expected:{hasChoices:false,finishReason:null,toolCallCount:0}}
+  ];
+  for(const fixture of cases){
+    await assert.rejects(()=>requestJSON(config,workshopRequest,{fetch:async()=>Response.json(fixture.value)}),failure=>{
+      assert.equal(failure.code,'response');assert.deepEqual(failure.diagnostic,{phase:'empty-content',...fixture.expected,contentType:'application/json',contentLength:0});assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,new RegExp(privateText));return true;
+    });
+  }
+});
+
+test('SSE native tool calls without text retain counts and finish reason rather than losing the response shape',async()=>{
+  const secret='DO_NOT_ECHO_STREAM_TOOL_DETAILS';
+  const wire=[
+    {choices:[{index:0,delta:{role:'assistant',tool_calls:[{index:0,id:secret,type:'function',function:{name:secret,arguments:'{"'}}]}}]},
+    {choices:[{index:0,delta:{tool_calls:[{index:0,function:{arguments:secret}},{index:1,id:'another',function:{name:'another',arguments:'{}'}}]}}]},
+    {choices:[{index:0,delta:{},finish_reason:'tool_calls'}]}
+  ].map(value=>'data: '+JSON.stringify(value)+'\n\n').join('')+'data: [DONE]\n\n';
+  let calls=0;
+  await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){assert.fail('there is no visible text');},fetch:async()=>{calls++;return eventStream(wire);}}),failure=>{
+    assert.deepEqual(failure.diagnostic,{phase:'empty-content',hasChoices:true,finishReason:'tool_calls',contentType:'text/event-stream',contentLength:0,toolCallCount:2,sseEvents:4,sseLines:8,sseDataLines:4,sseChoiceCount:3,sseEventTypes:[],sseErrorCode:null,sseDone:true,sseReadFailure:false,sseJsonFailure:false,sseUnknownLines:0});assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,new RegExp(secret));return true;
+  });
+  assert.equal(calls,1,'native tool calls never start a transport retry');
+});
+
+test('malformed wrappers, model JSON and SSE events identify their parse phase without exposing raw bytes',async()=>{
+  const secret='DO_NOT_ECHO_MALFORMED_RESPONSE';
+  const fixtures=[
+    {fetch:async()=>new Response(secret,{headers:{'Content-Type':'text/plain'}}),phase:'json-parse',hasChoices:false,length:secret.length,type:'text/plain'},
+    {fetch:async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{"secret":"'+secret}}]}),phase:'json-parse',hasChoices:true,length:('{"secret":"'+secret).length,type:'application/json'},
+    {fetch:async()=>eventStream('data: not-json-'+secret+'\n\n'),phase:'sse-format',hasChoices:false,length:0,type:'text/event-stream'},
+    {fetch:async()=>eventStream(event({content:'{"secret":"'+secret})+'data: [DONE]\n\n'),phase:'json-parse',hasChoices:true,length:('{"secret":"'+secret).length,type:'text/event-stream'}
+  ];
+  for(const fixture of fixtures)await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){},fetch:fixture.fetch}),failure=>{
+    assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,fixture.phase);assert.equal(failure.diagnostic.hasChoices,fixture.hasChoices);assert.equal(failure.diagnostic.contentLength,fixture.length);assert.equal(failure.diagnostic.contentType,fixture.type);assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,new RegExp(secret));return true;
+  });
+  await assert.rejects(()=>requestJSON(config,workshopRequest,{fetch:async()=>Response.json({choices:[{finish_reason:secret,message:{content:''}}]})}),failure=>{assert.equal(failure.diagnostic.finishReason,'other');assert.doesNotMatch(JSON.stringify(failure.diagnostic),new RegExp(secret));return true;});
+});
+
+test('malformed SSE is diagnosed at its first frame without transport retry or model-format repair',async()=>{
+  const secret='PRIVATE_BAD_SSE_PAYLOAD';let calls=0;
+  await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){assert.fail('malformed SSE has no reply text');},fetch:async()=>{calls++;return eventStream('data: '+secret+'\n\n');}}),failure=>{
+    assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,'sse-format');assert.equal(failure.diagnostic.sseEvents,1);assert.equal(failure.diagnostic.sseDataLines,1);assert.equal(failure.diagnostic.sseJsonFailure,true);assert.equal(failure.diagnostic.sseReadFailure,false);assert.equal(failure.diagnostic.hasChoices,false);assert.equal(failure.formatRepairAttempted,undefined);assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,new RegExp(secret));return true;
+  });assert.equal(calls,1);
+});
+
+test('named SSE errors expose only normalized event types and error codes',async()=>{
+  const secret='PRIVATE_PROVIDER_ERROR';
+  const fixtures=[
+    {wire:'event: error\ndata: '+JSON.stringify({error:{code:'overloaded',message:secret}})+'\n\n',type:'error',code:'overloaded'},
+    {wire:'data: '+JSON.stringify({type:'error',error:{type:'overloaded_error',message:secret}})+'\n\n',type:'error',code:'overloaded_error'},
+    {wire:'data: '+JSON.stringify({type:'response.failed',response:{error:{code:'server_error',message:secret}}})+'\n\n',type:'response.failed',code:'server_error'},
+    {wire:'event: '+secret+'\ndata: '+JSON.stringify({error:{code:secret,message:secret}})+'\n\n',type:'other',code:'other'}
+  ];
+  for(const fixture of fixtures){let calls=0;
+    await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){},fetch:async()=>{calls++;return eventStream(fixture.wire);}}),failure=>{
+      assert.equal(failure.code,'provider');assert.equal(failure.diagnostic.phase,'sse-format');assert.deepEqual(failure.diagnostic.sseEventTypes,[fixture.type]);assert.equal(failure.diagnostic.sseErrorCode,fixture.code);assert.equal(failure.diagnostic.sseEvents,1);assert.equal(failure.diagnostic.sseJsonFailure,false);assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,new RegExp(secret));return true;
+    });assert.equal(calls,1);
+  }
+});
+
+test('SSE protocol mismatches identify their shape without guessing another provider format',async()=>{
+  const secret='PRIVATE_UNSUPPORTED_PROTOCOL';
+  const fixtures=[
+    {wire:'event: response.created\ndata: '+JSON.stringify({type:'response.created',response:{output:secret}})+'\n\n',types:['response.created'],events:1,unknown:0},
+    {wire:'event: message_start\ndata: '+JSON.stringify({type:'message_start',message:{content:secret}})+'\n\n',types:['message_start'],events:1,unknown:0},
+    {wire:'data: '+JSON.stringify({type:secret,payload:secret})+'\n\n',types:['other'],events:1,unknown:0},
+    {wire:JSON.stringify({choices:[{message:{content:secret}}]}),types:[],events:0,unknown:1},
+    {wire:'data: '+JSON.stringify({output:secret})+'\n\n',types:[],events:1,unknown:0}
+  ];
+  for(const fixture of fixtures){let calls=0;
+    await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){},fetch:async()=>{calls++;return eventStream(fixture.wire);}}),failure=>{
+      assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,'sse-format');assert.equal(failure.diagnostic.hasChoices,false);assert.deepEqual(failure.diagnostic.sseEventTypes,fixture.types);assert.equal(failure.diagnostic.sseEvents,fixture.events);assert.equal(failure.diagnostic.sseUnknownLines,fixture.unknown);assert.match(failure.message,/接口/);assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,new RegExp(secret));return true;
+    });assert.equal(calls,1,'another wire protocol must not trigger a blind retry');
+  }
+});
+
+test('genuinely empty SSE gets one identical transport retry without assistant repair messages',async()=>{
+  const final={text:'第二次传输正常。',artifacts:[],toolCalls:[]};
+  for(const empty of ['',': heartbeat\n\n','data: {"choices":[]}\n\ndata: [DONE]\n\n','event: ping\ndata: {}\n\n']){
+    const requests=[];
+    const result=await requestJSON(config,workshopRequest,{onDelta(){},fetch:async(_url,init)=>{requests.push(JSON.parse(init.body));return requests.length===1?eventStream(empty):modelReply(final);}});
+    assert.deepEqual(result,final);assert.equal(requests.length,2);assert.deepEqual(requests[0],requests[1]);assert.equal(requests[1].messages.length,2);
+  }
+  let calls=0;
+  await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){},fetch:async()=>{calls++;return eventStream('data: {"choices":[]}\n\ndata: [DONE]\n\n');}}),failure=>{
+    assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,'empty-content');assert.equal(failure.diagnostic.sseEmptyRetried,true);assert.equal(failure.diagnostic.sseChoiceCount,0);assert.equal(failure.diagnostic.sseDone,true);assert.equal(failure.formatRepairAttempted,undefined);assert.match(failure.message,/空事件流/);return true;
+  });assert.equal(calls,2,'an empty upstream may retry only once');
+});
+
+test('a broken SSE reader retains structural diagnostics and never replays a partially received answer',async()=>{
+  for(const partial of ['',event({content:'{"text":"已经收到部分'})]){let calls=0,pulled=false;
+    await assert.rejects(()=>requestJSON(config,workshopRequest,{onDelta(){},fetch:async()=>{calls++;return new Response(new ReadableStream({pull(controller){if(!pulled){pulled=true;controller.enqueue(new TextEncoder().encode(partial));}else controller.error(new Error('PRIVATE_READ_FAILURE'));}}),{headers:{'Content-Type':'text/event-stream'}});}}),failure=>{
+      assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,'sse-format');assert.equal(failure.diagnostic.sseReadFailure,true);assert.equal(failure.diagnostic.sseJsonFailure,false);assert.equal(failure.diagnostic.contentLength>0,Boolean(partial));assert.doesNotMatch(JSON.stringify(failure.diagnostic)+failure.message,/PRIVATE_READ_FAILURE/);return true;
+    });assert.equal(calls,1);
+  }
+});
+
+test('an empty SSE transport retry shares the original total deadline',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});let firstResponse,calls=0,retrySignal;
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:90000,idleTimeoutMs:60000,onDelta(){},fetch:async(_url,init)=>{calls++;if(calls===1)return new Promise(resolve=>{firstResponse=resolve;});retrySignal=init.signal;return new Promise(()=>{});}});
+  const rejected=assert.rejects(pending,{code:'timeout'});await flush();t.mock.timers.tick(50000);firstResponse(eventStream(''));await flush();assert.equal(calls,2);assert.equal(retrySignal.aborted,false);t.mock.timers.tick(39999);await flush();assert.equal(retrySignal.aborted,false);t.mock.timers.tick(1);await rejected;assert.equal(retrySignal.aborted,true);assert.equal(calls,2);
+});
+
+test('OpenAI text content arrays are accepted without converting native function calls into product tools',async()=>{
+  const value={text:'文本数组的正常回复。',artifacts:[],toolCalls:[]},json=JSON.stringify(value),half=Math.floor(json.length/2);
+  const buffered=await requestJSON(config,workshopRequest,{fetch:async()=>Response.json({choices:[{finish_reason:'stop',message:{content:[{type:'text',text:json.slice(0,half)},{type:'image_url',image_url:{url:'not-used'}},{type:'output_text',text:json.slice(half)}]}}]})});
+  assert.deepEqual(buffered,value);
+  const streamed=await requestJSON(config,workshopRequest,{onDelta(){},fetch:async()=>eventStream('data: '+JSON.stringify({choices:[{index:0,delta:{content:[{type:'text',text:json}]},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n')});
+  assert.deepEqual(streamed,value);
+  await assert.rejects(()=>requestJSON(config,workshopRequest,{fetch:async()=>Response.json({choices:[{finish_reason:'stop',message:{content:[{type:'image_url',text:'not text'}]}}]})}),failure=>failure.diagnostic.phase==='empty-content');
+});
+
+test('a non-JSON final answer is formatted once with the same schema, context and budget without replaying tools',async()=>{
+  const requests=[],answer='工具已读取4行，金额合计125.5，未知1。当前只是整理结果，没有新操作。';
+  const final={text:'实际读取4行，已知金额125.5，未知1。',nextStep:'',artifacts:[],focus:'',courses:[],toolCalls:[]};
+  const options={timeoutMs:180000,idleTimeoutMs:60000,onDelta(){},fetch:async(_url,init)=>{
+    const body=JSON.parse(init.body);requests.push(body);
+    if(requests.length===1)return eventStream(event({content:answer})+'data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');
+    assert.equal(body.stream,false);assert.equal(body.max_tokens,workshopRequest.maxTokens);assert.deepEqual(body.response_format,requests[0].response_format);assert.deepEqual(body.messages.slice(0,-2),requests[0].messages);assert.deepEqual(body.messages.at(-2),{role:'assistant',content:answer});assert.match(body.messages.at(-1).content,/只修复格式并保留原意、已有事实和实际工具结果/);assert.match(body.messages.at(-1).content,/不要重新规划或提出新工具操作/);return modelReply(final);
+  }};
+  const result=await requestJSON(config,{...workshopRequest,system:'已有真实工具结果call-1:ok，rows4/total125.5/unknown1。不得重复执行。'},options);
+  assert.deepEqual(result,final);assert.equal(requests.length,2);
+});
+
+test('format repair accepts a small JSON syntax fix but does not loop or repair length and empty-content failures',async()=>{
+  let calls=0;
+  const invalid='{"text":"已有真实结果" "toolCalls":[]}';
+  assert.deepEqual(await requestJSON(config,workshopRequest,{fetch:async()=>{calls++;return calls===1?completion(invalid):modelReply({text:'已有真实结果',toolCalls:[]});}}),{text:'已有真实结果',toolCalls:[]});assert.equal(calls,2);
+  calls=0;
+  await assert.rejects(()=>requestJSON(config,workshopRequest,{fetch:async()=>{calls++;return completion('原文DO_NOT_ECHO_PRIVATE_RESPONSE');}}),failure=>{assert.equal(failure.code,'response');assert.equal(failure.formatRepairAttempted,true);assert.match(failure.message,/格式修复未成功/);assert.match(failure.message,/已成功的工具结果/);assert.doesNotMatch(failure.message+JSON.stringify(failure.diagnostic),/DO_NOT_ECHO_PRIVATE_RESPONSE/);return true;});assert.equal(calls,2);
+  for(const fixture of [()=>Response.json({choices:[{finish_reason:'length',message:{content:'{"text":"incomplete'}}]}),()=>completion('')]){
+    calls=0;await assert.rejects(()=>requestJSON(config,workshopRequest,{fetch:async()=>{calls++;return fixture();}}),failure=>failure.code==='response');assert.equal(calls,1,'length or empty replies must not start format repair');
+  }
+  for(const repaired of [{text:'缺required数组'},{text:'不允许修复时发起新操作',toolCalls:[{id:'new',name:'python.run',arguments:'{}'}]}]){
+    calls=0;await assert.rejects(()=>requestJSON(config,{...workshopRequest,schema:{type:'object',properties:{text:{type:'string'},toolCalls:{type:'array'}},required:['text','toolCalls']}},{fetch:async(_url,init)=>{calls++;if(calls===1)return completion('这是一段自然总结。');const body=JSON.parse(init.body);assert.match(body.messages.at(-1).content,/所有required字段必须齐全/);assert.match(body.messages.at(-1).content,/"required":\["text","toolCalls"\]/);return modelReply(repaired);}}),failure=>failure.code==='response'&&failure.formatRepairAttempted===true);assert.equal(calls,2);
+  }
+});
+
+test('format repair consumes the original total deadline rather than opening a fresh generation budget',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});let firstResponse,calls=0,repairSignal;
+  const pending=requestJSON(config,workshopRequest,{timeoutMs:90000,idleTimeoutMs:60000,fetch:async(_url,init)=>{calls++;if(calls===1)return new Promise(resolve=>{firstResponse=resolve;});repairSignal=init.signal;return new Promise(()=>{});}});
+  const rejected=assert.rejects(pending,{code:'timeout'});await flush();t.mock.timers.tick(50000);firstResponse(completion('语义已完整但不是JSON。'));await flush();assert.equal(calls,2);assert.equal(repairSignal.aborted,false);t.mock.timers.tick(39999);await flush();assert.equal(repairSignal.aborted,false);t.mock.timers.tick(1);await rejected;assert.equal(repairSignal.aborted,true);assert.equal(calls,2);
 });

@@ -5,7 +5,7 @@
   else root.AcademyCourseWorks = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
-  const maxFileBytes = 8 * 1024 * 1024, maxTotalBytes = 24 * 1024 * 1024, maxRecords = 180;
+  const maxFileBytes = 8 * 1024 * 1024, maxTotalBytes = 24 * 1024 * 1024, maxRecords = 360;
   const mimeTypes = ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/x-wav','audio/ogg','audio/mp4','video/mp4','video/webm','text/plain','text/markdown','text/csv'];
   const extensions = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',mp4:'video/mp4',webm:'video/webm',txt:'text/plain',md:'text/markdown',csv:'text/csv'};
   const accept = Object.keys(extensions).map(ext=>'.'+ext).join(',');
@@ -82,8 +82,8 @@
     async function database() {
       if (!available) throw new Error('浏览器无法保存作品，请允许此站点使用本地存储');
       if (!connection) connection=new Promise((resolve,reject)=>{
-        const request=indexedDB.open('qicheng.course-works.v1',1);
-        request.onupgradeneeded=()=>request.result.createObjectStore('works',{keyPath:'id'});
+        const request=indexedDB.open('qicheng.course-works.v1',2);
+        request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('works'))request.result.createObjectStore('works',{keyPath:'id'});if(!request.result.objectStoreNames.contains('workshop-assets'))request.result.createObjectStore('workshop-assets',{keyPath:'id'});};
         request.onsuccess=()=>{request.result.onversionchange=()=>{request.result.close();connection=null;};resolve(request.result);};
         request.onerror=()=>{connection=null;reject(new Error('作品存储未能打开'));};
         request.onblocked=()=>{connection=null;reject(new Error('请关闭旧版作品页面后重试'));};
