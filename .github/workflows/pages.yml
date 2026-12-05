@@ -23,6 +23,26 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Install isolated test dependencies
+        run: npm install --prefix "${{ runner.temp }}/qicheng-test-deps" --ignore-scripts --no-audit --no-fund jsdom@31.0.1 fake-indexeddb@6.2.8
+      - name: Verify source checks
+        env:
+          QICHENG_TEST_DEPS_ROOT: ${{ runner.temp }}/qicheng-test-deps
+        run: node --test tests/*.test.cjs tests/*.test.mjs
+      - name: Verify application flows
+        env:
+          QICHENG_TEST_DEPS_ROOT: ${{ runner.temp }}/qicheng-test-deps
+        run: |
+          for suite in tests/integration/*-dom.cjs
+          do
+            node "$suite"
+          done
+      - name: Stage public site and verified offline installer
+        run: node scripts/stage-site.mjs "${{ runner.temp }}/qicheng-public-site"
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
@@ -30,7 +50,7 @@ jobs:
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: ${{ runner.temp }}/qicheng-public-site
       - name: Deploy to Pages
         id: deployment
         uses: actions/deploy-pages@v4

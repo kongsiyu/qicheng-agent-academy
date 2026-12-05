@@ -1,0 +1,106 @@
+/* Client practice uses the existing theme and text-size tokens. */
+.harness-practice { display:grid; gap:24px; min-width:0; }
+.harness-course-heading { display:flex; align-items:flex-start; gap:20px; }
+.harness-course-heading > div { flex:1; min-width:0; }
+.harness-course-heading h1 { margin-top:5px; }
+.harness-course-heading p { color:var(--muted); font-size:.8125rem; line-height:1.8; margin-top:8px; }
+.harness-course-milestones { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.harness-course-milestones article { display:flex; gap:12px; padding:18px; background:var(--surface-alt); border:1px solid var(--line); border-radius:16px; }
+.harness-course-milestones article > span { width:26px; height:26px; flex:none; display:grid; place-items:center; border-radius:50%; color:var(--accent); background:var(--paper); font-size:.75rem; }
+.harness-course-milestones h3 { font-size:.8125rem; line-height:1.6; }
+.harness-course-milestones p { font-size:.6875rem; line-height:1.7; color:var(--muted); margin-top:5px; }
+.harness-practice-grid { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:24px; align-items:start; }
+.harness-start-panel,.harness-progress-panel { padding:24px; min-width:0; }
+.harness-start-panel h2,.harness-progress-panel h2 { font-size:1rem; line-height:1.6; }
+.harness-start-panel > label { display:block; margin-top:20px; margin-bottom:8px; font-size:.8125rem; font-weight:600; }
+#harness-goal { width:100%; min-height:112px; font-size:.875rem; }
+.harness-model-state { border-top:1px solid var(--line); padding-top:18px; margin-top:18px; }
+.harness-model-state strong,.harness-local-connection strong { font-size:.8125rem; }
+.harness-model-state p,.harness-local-connection p { font-size:.75rem; line-height:1.8; color:var(--muted); margin:7px 0 12px; }
+.harness-local-connection { padding:16px; margin:18px 0; background:var(--surface-alt); border:1px solid var(--line); border-radius:12px; }
+.harness-local-connection details { font-size:.75rem; line-height:1.8; margin-top:12px; }
+.harness-local-connection summary { cursor:pointer; color:var(--muted); }
+.harness-first-install .button { margin:2px 0 4px; }
+.harness-cache-notice { font-size:.75rem; line-height:1.85; color:var(--ink); padding:12px; background:var(--surface-alt); border-radius:10px; margin-top:12px; overflow-wrap:anywhere; }
+.harness-cache-notice:empty { display:none; }
+.harness-start-authorization { font-size:.6875rem; line-height:1.85; color:var(--muted); margin:20px 0 14px; }
+.harness-start { width:100%; }
+.harness-material-choice { display:flex!important; align-items:flex-start; gap:8px; font-weight:400!important; font-size:.75rem!important; line-height:1.8; }
+.harness-material-choice input { accent-color:var(--accent); flex:none; margin-top:5px; }
+.harness-error { color:var(--danger); font-size:.75rem; line-height:1.8; margin-top:12px; }
+.harness-error:empty { display:none; }
+.harness-status-empty { padding:36px 8px; text-align:center; }
+.harness-status-empty strong { font-size:1rem; }
+.harness-status-empty p { margin-top:14px; font-size:.8125rem; line-height:1.85; color:var(--muted); }
+.harness-panel-toolbar { display:flex; justify-content:flex-end; margin-bottom:8px; }
+.harness-run-heading h2 { margin-top:12px; }
+.harness-run-heading p { color:var(--muted); font-size:.8125rem; line-height:1.8; margin-top:8px; }
+.harness-run-facts { display:grid; gap:10px; margin:18px 0; font-size:.75rem; line-height:1.8; }
+.harness-run-facts > div { display:flex; align-items:baseline; gap:16px; }
+.harness-run-facts dt { color:var(--muted); min-width:60px; }
+.harness-run-facts dd { margin:0; overflow-wrap:anywhere; }
+.harness-inline-actions { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.harness-result-header { display:flex; align-items:center; flex-wrap:wrap; gap:12px; justify-content:space-between; padding-top:22px; margin-top:22px; border-top:1px solid var(--line); }
+.harness-result-summary { font-size:.8125rem; line-height:1.85; margin-top:16px; overflow-wrap:anywhere; }
+.harness-result-files { display:grid; gap:10px; margin-top:18px; }
+.harness-result-files article { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px; border:1px solid var(--line); border-radius:12px; }
+.harness-result-files article > div { min-width:0; flex:1 1 160px; }
+.harness-result-files strong { display:block; font-size:.75rem; overflow-wrap:anywhere; }
+.harness-result-files small { display:block; margin-top:3px; font-size:.625rem; color:var(--muted); }
+.harness-checks { margin:18px 0; font-size:.75rem; line-height:1.8; }
+.harness-checks summary { cursor:pointer; font-weight:600; }
+.harness-checks ul { padding-left:18px; }
+.harness-checks li { margin:14px 0; }
+.harness-checks li strong { display:block; margin:5px 0; }
+.harness-checks li p,.harness-checks li small { color:var(--muted); overflow-wrap:anywhere; }
+.harness-history { padding:20px 24px; font-size:.75rem; }
+.harness-history summary { cursor:pointer; font-weight:600; }
+.harness-history > div { display:grid; gap:10px; margin-top:14px; }
+.harness-history button { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 20px; border:1px solid var(--line); border-radius:10px; background:var(--paper); color:var(--ink); padding:12px; text-align:start; }
+.harness-history button span { color:var(--muted); }
+.harness-directory-card { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:24px; margin-top:24px; }
+.harness-directory-card h2 { font-size:1rem; margin-top:10px; }
+.harness-directory-card p { font-size:.75rem; line-height:1.8; color:var(--muted); margin-top:8px; }
+.harness-directory-card > a { flex:none; }
+.harness-archive-card { padding:24px; margin-top:24px; }
+.harness-archive-card h2 { font-size:1rem; }
+.harness-archive-card a { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-top:14px; font-size:.75rem; }
+.harness-archive-card span { color:var(--muted); }
+.harness-result-preview { width:100%; height:60vh; border:1px solid var(--line); border-radius:12px; background:var(--paper); margin-top:16px; }
+.harness-download-body { min-height:100vh; }
+.harness-download-page { width:min(100% - 64px,960px); margin:0 auto; padding:32px 0 40px; }
+.harness-download-heading { display:flex; align-items:center; justify-content:space-between; gap:24px; font-size:.8125rem; }
+.harness-download-brand { display:inline-flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; }
+.harness-download-brand strong { font-size:1rem; }
+.harness-download-intro { padding:64px 0 32px; max-width:720px; }
+.harness-download-intro h1 { font-size:clamp(2rem,4vw,3rem); line-height:1.3; letter-spacing:-.035em; margin:14px 0 20px; }
+.harness-download-intro > p { font-size:.9375rem; line-height:1.9; color:var(--muted); }
+.harness-download-intro > .field-hint { font-size:.75rem; margin-top:10px; }
+.harness-download-platform { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:24px; font-size:.8125rem; }
+.harness-install-steps { display:grid; gap:18px; }
+.harness-install-step { display:flex; align-items:flex-start; gap:22px; padding:28px; }
+.harness-install-step > div:last-child { min-width:0; flex:1; }
+.harness-install-number { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:50%; color:var(--accent); background:var(--accent-soft); font-size:.875rem; font-weight:700; }
+.harness-install-step h2,.harness-install-return h2 { font-size:1.125rem; line-height:1.6; margin:3px 0 10px; }
+.harness-install-step p { font-size:.8125rem; line-height:1.9; color:var(--muted); margin:10px 0 16px; }
+.harness-install-step strong { color:var(--ink); font-weight:600; }
+.harness-install-step .field-hint { font-size:.75rem; }
+.harness-install-step .button { white-space:normal; text-align:center; }
+.harness-install-help { font-size:.75rem; line-height:1.85; margin-top:18px; }
+.harness-install-help summary { cursor:pointer; color:var(--muted); }
+.harness-install-help code { display:block; font-size:.6875rem; padding:12px; background:var(--surface-alt); border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere; }
+.harness-install-help p { font-size:.75rem; }
+.harness-download-status { min-height:1.8em; }
+.harness-browser-prerequisite { font-size:.8125rem; line-height:1.9; color:var(--muted); margin:20px 0; }
+.harness-release-facts { display:flex; gap:12px 28px; flex-wrap:wrap; font-size:.75rem; line-height:1.8; }
+.harness-release-facts > div { display:flex; gap:10px; }
+.harness-release-facts dt { color:var(--muted); }
+.harness-release-facts dd { margin:0; }
+.harness-install-return { display:flex; justify-content:space-between; align-items:center; gap:24px; padding:28px; margin-top:24px; }
+.harness-install-return > div { max-width:580px; }
+.harness-install-return p { font-size:.8125rem; line-height:1.9; color:var(--muted); }
+.harness-install-return > a { flex:none; }
+.harness-download-footer { max-width:740px; font-size:.75rem; line-height:1.9; color:var(--muted); margin-top:24px; }
+@media(max-width:680px){.harness-download-page{width:calc(100% - 36px);padding-top:22px}.harness-download-intro{padding-top:44px}.harness-download-intro h1{font-size:2rem}.harness-install-step{gap:14px;padding:20px}.harness-install-number{width:28px;height:28px}.harness-install-return{display:block;padding:20px}.harness-install-return>a{display:inline-flex;margin-top:18px}.harness-download-heading{gap:14px}}
+@media(max-width:900px){.harness-practice-grid{grid-template-columns:minmax(0,1fr)}.harness-course-milestones{grid-template-columns:minmax(0,1fr)}.harness-directory-card{align-items:flex-start;flex-direction:column}.harness-course-heading{flex-direction:column;gap:16px}}
+@media(max-width:680px){.harness-start-panel,.harness-progress-panel{padding:20px}.harness-course-heading h1{font-size:1.25rem}.harness-course-milestones{gap:10px}.harness-history{padding:18px}.harness-inline-actions .button{flex:1}#harness-goal{font-size:1rem}}

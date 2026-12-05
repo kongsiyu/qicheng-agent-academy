@@ -1,0 +1,33 @@
+/* Public DSH PiAiAdapter owns message conversion, tools, streaming and usage.
+ * This thin adapter only admits the exact authorized Academy Session first. */
+import {LlmAdapter,LlmError,resolveRetryPolicy,resolveImageAttachmentAccess} from '@deepseek-ai/dsh-llm';
+import {PiAiAdapter} from '@deepseek-ai/dsh-llm-pi-ai';
+import {createProvider} from '@earendil-works/pi-ai/models';
+import * as completions from '@earendil-works/pi-ai/api/openai-completions';
+
+export const PROVIDER='qicheng-academy';
+const visionTrialModels=new Set(['gpt-6-luna']);
+const noCredentials={read:async()=>undefined,list:async()=>[],modify:async()=>{throw Error('学院会话不写入通用凭据。');},delete:async()=>{}};
+function delegate(config,ctx){
+  // pi-ai requires numeric catalog placeholders internally. DSH's public
+  // adapter maps usage to token counts only; these values are never a quote.
+  const model={id:config.model,name:config.model,api:'openai-completions',provider:PROVIDER,baseUrl:config.baseUrl,reasoning:false,input:visionTrialModels.has(config.model)?['text','image']:['text'],contextWindow:32768,maxTokens:4096,cost:{input:0,output:0,cacheRead:0,cacheWrite:0},compat:{supportsStore:false,supportsDeveloperRole:false,maxTokensField:'max_tokens'}};
+  const piProvider=createProvider({id:PROVIDER,name:'启程学院 · 本次实战',baseUrl:config.baseUrl,models:[model],auth:{apiKey:{name:'Run memory',resolve:async({credential})=>credential?.key?{auth:{apiKey:credential.key}}:undefined}},api:completions});
+  const profile={provider:PROVIDER,displayName:'启程学院 · 本次实战',api:'openai-completions',baseURL:config.baseUrl,piProvider,modelErrors:new Map(),configuredMaxTokens:new Map([[config.model,4096]]),streamIdleTimeoutMs:180000,maxRequestImageBytes:8*1024*1024,maxRequestImages:5,imageOffloadCountQuantum:1,requestImageBudgetCount:1,requestImagePixelBudget:1024*1024,requestImageMaxBytes:1024*1024,maxImageBytes:1024*1024,retryPolicy:resolveRetryPolicy(undefined,'Academy route')};
+  return new PiAiAdapter({profiles:()=>new Map([[PROVIDER,profile]]),resolveApiKey:async()=>config.key||'qicheng-no-key-local-endpoint',auth:{credentials:noCredentials,authContext:{env:async()=>undefined,fileExists:async()=>false}},resolveAttachments:()=>ctx?.get?.('attachments'),resolveImageAccess:(attachments,ref)=>resolveImageAttachmentAccess(attachments,hostPath=>ctx?.get?.('fs')?.processPathFromHostPath(hostPath),ref)});
+}
+export class AcademyAdapter extends LlmAdapter {
+  #vault;#ctx;
+  constructor(vault,ctx){super();this.#vault=vault;this.#ctx=ctx;}
+  providerInfo(){return {id:PROVIDER,name:'启程学院 · 本次实战'};}
+  async listModels(){return this.#vault.models().map(id=>({provider:PROVIDER,id,name:id,inputModalities:visionTrialModels.has(id)?['text','image']:['text'],description:'仅本次实战；视觉能力以实际模型响应为准，未知模型保留文字/DOM检查。价格以服务商账单为准。'}));}
+  async resolveModel(provider,model){if(provider!==PROVIDER||!this.#vault.models().includes(model))throw new LlmError('本次实战没有可用模型授权。','MISSING_CREDENTIAL');return delegate({model,baseUrl:'https://descriptor.invalid/v1',key:''},this.#ctx).resolveModel(provider,model);}
+  async *stream(options){
+    let permit;try{permit=this.#vault.authorize(options);}catch{throw new LlmError('此会话没有本次实战的模型授权，请回Web续做。','MISSING_CREDENTIAL');}
+    const inner=delegate(permit.config,this.#ctx),secret=permit.config.key;
+    const scrub=value=>{if(typeof value==='string')return secret?value.split(secret).join('[凭据已隐藏]'):value;if(Array.isArray(value))return value.map(scrub);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,scrub(v)]));return value;};
+    try{for await(const chunk of inner.stream(options)){this.#vault.authorize(options);const safe=scrub(chunk);if(safe.type==='usage'){delete safe.usage.cost;delete safe.usage.totalCost;delete safe.usage.price;}if(safe.type==='finish'&&safe.reason?.kind==='error'&&safe.reason.failure?.code==='INVALID_REQUEST'&&JSON.stringify(options.messages).includes('"image"'))safe.reason.failure.message='当前Web模型未能接受截图请求。已有源码和DOM检查仍保留；视觉尚未验证，请用支持图像的模型在Web重新授权。';yield safe;}}
+    catch(error){
+      if(error instanceof LlmError&&error.failure?.code==='MISSING_CREDENTIAL')throw error;if(error instanceof LlmError)throw new LlmError(error.failure.code==='UNSUPPORTED_CONTENT'?'截图未能送入当前模型，视觉仍未验证；已有源码与DOM检查保留。请检查Web模型的图像能力。':'模型请求未完成（'+error.failure.code+'）。已有文件保留，请在Web检查模型服务或本次授权。',error.failure.code);throw new LlmError('模型请求未完成。已有文件保留，请检查Web授权或模型服务状态。','AUTH');}
+  }
+}

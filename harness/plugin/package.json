@@ -1,0 +1,23 @@
+{
+  "name": "@qicheng/dsh-academy",
+  "version": "0.2.0",
+  "description": "启程学院：会话隔离的实战带教、设备配对与作品自动同步",
+  "type": "module",
+  "license": "MIT",
+  "main": "index.mjs",
+  "exports": {".": "./index.mjs", "./client": "./client.js", "./browser-provider": "./browser-provider.mjs", "./core": "./core/coordinator.mjs"},
+  "files": ["index.mjs", "official-adapter.mjs", "browser-provider.mjs", "client.js", "core", "vendor", "cordis.patch.yml", "README.md", "patches", "scripts/apply-welcome-patch.mjs", "scripts/install.mjs"],
+  "engines": {"node": "^24.22.3 || >=26.13.1", "dsh": "0.2.2-rc.5"},
+  "dsh": {
+    "bundle": {"patch": "./cordis.patch.yml", "title": {"en": "Qicheng Academy", "zh": "启程学院"}},
+    "client": {"platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-workspace", "@deepseek-ai/dsh-client-connection"]}
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/schemastery": "~3.19.0",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.2.2-rc.5"
+  },
+  "dependencies": {"@earendil-works/pi-ai": "1.8.0", "@deepseek-ai/dsh-browser-use": "0.2.2-rc.5", "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "0.2.2-rc.5"},
+  "scripts": {"build": "node scripts/build.mjs", "check": "node --check index.mjs"}
+}

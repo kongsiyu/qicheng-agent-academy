@@ -1,0 +1,8 @@
+#!/usr/bin/env node
+'use strict';
+
+const path=require('node:path');
+const {createServer}=require('./index.cjs');
+function argumentsOf(args){const options={port:8830,host:'127.0.0.1',origins:[]};for(let index=0;index<args.length;index++){const key=args[index];if(key==='--help')return null;if(key==='--secure-cookies'){options.secureCookies=true;continue;}const value=args[++index];if(!value)throw new Error('缺少命令行参数值。');if(key==='--port'){options.port=Number(value);if(!Number.isInteger(options.port)||options.port<1||options.port>65535)throw new Error('端口无效。');}else if(key==='--host')options.host=value;else if(key==='--data-dir')options.dataDir=path.resolve(value);else if(key==='--static-root')options.staticRoot=path.resolve(value);else if(key==='--origin')options.origins.push(value);else throw new Error('未知命令行参数。');}if(!options.dataDir)throw new Error('请用 --data-dir 指定仓库外的私有数据目录。');return options;}
+if(require.main===module){try{const options=argumentsOf(process.argv.slice(2));if(!options){console.log('node harness/server/cli.cjs --data-dir /private/academy-state [--static-root /course/repository] [--port 8830] [--origin https://course.example] [--secure-cookies]');}else{const server=createServer(options);server.on('error',()=>{console.error('协调器启动失败，请检查端口、目录及配置。');process.exitCode=1;});server.listen(options.port,options.host,()=>console.log('Academy coordinator: http://'+options.host+':'+options.port));const stop=()=>{server.close(()=>{process.exitCode=0;});};process.once('SIGINT',stop);process.once('SIGTERM',stop);}}catch{console.error('协调器配置无效。使用 --help 查看本地试点启动参数。');process.exitCode=1;}}
+module.exports={argumentsOf};

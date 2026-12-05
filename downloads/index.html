@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="安装官方 DeepSeek Harness 和启程学院离线插件，回到网页开始本机实战。">
+  <title>安装本机实战 · 启程学院</title>
+  <script src="../themes.js"></script>
+  <script src="../typography.js"></script>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../themes.css">
+  <link rel="stylesheet" href="../harness.css">
+  <script defer src="./install.js?v=harness-release-20261205-1"></script>
+</head>
+<body class="harness-download-body">
+  <main class="harness-download-page" data-harness-download-page>
+    <header class="harness-download-heading">
+      <a class="harness-download-brand" href="../#/overview" aria-label="启程学院首页"><img src="../favicon.svg" alt="" width="28" height="28"><strong>启程学院</strong></a>
+      <a href="../#/workshop/personal-site-delivery">回到课程 →</a>
+    </header>
+    <section class="harness-download-intro">
+      <span class="eyebrow">本机实战 · 首次安装</span>
+      <h1>准备好客户端，<br>接着你的目标做作品。</h1>
+      <p>安装两项工具，再回课程开始。模型继续使用网页已有配置，无需在客户端再填Key。</p>
+      <div class="harness-download-platform"><span class="badge neutral">已实机验证</span><span>Mac · Apple Silicon（M系列芯片）</span></div>
+      <p class="field-hint">首发推荐此平台。Windows与Intel Mac尚未完成实机验证，暂不列为推荐安装方式。</p>
+    </section>
+    <section class="harness-install-steps" aria-label="首次安装">
+      <article class="surface-card harness-install-step">
+        <div class="harness-install-number" aria-hidden="true">1</div>
+        <div>
+          <h2>安装官方 DeepSeek Harness</h2>
+          <p>前往DeepSeek官方入口，安装 <strong>0.2.2-rc.5</strong> 的Mac Apple Silicon版本。</p>
+          <p><strong>首次安装后，先打开Harness一次</strong>，选择 <strong>Add API Key → Set up later</strong> 进入主界面，再从菜单<strong>彻底退出Harness</strong>。完成这一步后，才能安装学院插件；已经使用过这一版本的同学，退出后进行下一步。</p>
+          <div><a class="button secondary" href="https://www.deepseek.com/download/" target="_blank" rel="noopener noreferrer" data-harness-official-download>前往DeepSeek官网下载安装</a></div>
+          <p class="field-hint">本安装包适配0.2.2-rc.5。若官网版本已经变化，请先核对客户端版本，避免使用不匹配的插件。</p>
+          <details class="harness-install-help"><summary>第一次打开停在欢迎页？</summary><p>选择 <strong>Add API Key → Set up later</strong> 进入主界面，不用在这里填写Key。</p></details>
+        </div>
+      </article>
+      <article class="surface-card harness-install-step">
+        <div class="harness-install-number" aria-hidden="true">2</div>
+        <div>
+          <h2>安装并启用学院插件</h2>
+          <p>先从菜单<strong>退出Harness</strong>。从本站下载并解压学院离线安装包，打开其中的 <strong>Install.command</strong>，它会安装并启用学院插件；提示成功后重新打开Harness。</p>
+          <div data-harness-release-download aria-live="polite"><span class="button secondary" aria-disabled="true">正在核对学院安装包…</span></div>
+          <p class="harness-download-status" data-harness-download-status role="status">正在读取发布信息。</p>
+          <dl class="harness-release-facts" data-harness-release-facts hidden></dl>
+          <details class="harness-install-help" data-harness-release-integrity hidden><summary>查看安装包校验信息</summary><p>发布清单与校验文件已核对一致。安装包的SHA-256：</p><code data-harness-release-sha></code><p><a href="./SHA256SUMS">查看SHA256SUMS</a> · <a href="./manifest.json">查看发布清单</a></p></details>
+          <details class="harness-install-help"><summary>安装时遇到系统提示？</summary><p>如果macOS阻止打开文件，请按系统提供的文件打开流程处理。安装工具不会关闭系统安全设置；包内的 <strong>README.zh-CN.md</strong> 有中文说明。</p></details>
+          <noscript><p>请开启JavaScript以核对安装包发布信息并显示下载入口。</p></noscript>
+        </div>
+      </article>
+    </section>
+    <p class="harness-browser-prerequisite">网页实战的浏览器操作需要本机已有 <strong>Chrome、Edge或Chromium</strong>。优先使用已安装的Chrome或Edge，无需另外下载Playwright。</p>
+    <section class="surface-card harness-install-return">
+      <div><h2>装好后，回到课程开始</h2><p>输入目标并点“在DeepSeek Harness开始”。如果客户端已经打开，也可先点“连接本机客户端”；浏览器询问本地网络访问时，请允许。</p></div>
+      <a class="button primary" href="../#/workshop/personal-site-delivery">回课程继续实战 →</a>
+    </section>
+    <footer class="harness-download-footer"><p>安装与连接不会清空或迁移原有学习记录。作品保存在本机，完整同步后也能在网页缓存中查看和下载。</p></footer>
+  </main>
+</body>
+</html>

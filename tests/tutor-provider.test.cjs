@@ -302,6 +302,53 @@ function controlledBody(type='text/event-stream',status=200){
   return {response:new Response(body,{status,headers:{'Content-Type':type}}),send:text=>controller.enqueue(new TextEncoder().encode(text)),close:()=>controller.close(),cancelled:()=>cancelled};
 }
 
+function boundedSSE(wire,{contentLength,close=true}={}){
+  const bytes=new TextEncoder().encode(wire),state={cancelled:0,read:0};
+  const headers={'Content-Type':'text/event-stream'};if(contentLength!==undefined)headers['Content-Length']=String(contentLength);
+  const response=new Response(new ReadableStream({
+    pull(controller){if(state.read>=bytes.length){if(close)controller.close();return;}const end=Math.min(state.read+16384,bytes.length);controller.enqueue(bytes.slice(state.read,end));state.read=end;},
+    cancel(){state.cancelled++;}
+  }),{headers});
+  return {response,state,size:bytes.length};
+}
+
+test('large structured requests allow bounded SSE metadata overhead without increasing the decoded reply limit',async()=>{
+  const value={text:'文件已经更新，可以继续实际核对。',artifacts:[{id:'home',kind:'file',title:'个人网站',path:'index.html',content:'<main>'+ 'x'.repeat(14000)+'</main>'}],focus:'home',courses:[],toolCalls:[]},json=JSON.stringify(value);
+  const chunks=[];for(let index=0;index<json.length;index+=3)chunks.push('data: '+JSON.stringify({id:'chatcmpl-fixture-repeated-metadata',object:'chat.completion.chunk',created:1796428800,model:'fixture-model-with-normal-provider-metadata',system_fingerprint:'fp_fixture',choices:[{index:0,delta:{content:json.slice(index,index+3)},finish_reason:null}]})+'\n\n');
+  const wire=chunks.join('')+'data: '+JSON.stringify({choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',size=new TextEncoder().encode(wire).length;
+  assert.ok(json.length<128*1024);assert.ok(size>1024*1024,'ordinary metadata repeated for token deltas exceeds the former wire cap');assert.ok(size<6000*1024);
+  for(const maxTokens of [6000,8000]){
+    let calls=0;const updates=[],stream=boundedSSE(wire,maxTokens===6000?{contentLength:size}:{});
+    const result=await requestJSON(config,{...workshopRequest,maxTokens},{onDelta:text=>updates.push(text),fetch:async(_url,init)=>{calls++;assert.equal(JSON.parse(init.body).max_tokens,maxTokens);return stream.response;}});
+    assert.deepEqual(result,value);assert.equal(updates.at(-1),value.text);assert.equal(calls,1,'a valid long stream needs no replay or format repair');
+  }
+  for(const maxTokens of [32,450,1000]){
+    const stream=boundedSSE(wire,{close:false});let calls=0;
+    await assert.rejects(()=>requestJSON(config,{...workshopRequest,maxTokens},{onDelta(){},fetch:async()=>{calls++;return stream.response;}}),failure=>{
+      assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,'sse-format');assert.equal(failure.diagnostic.sseReadFailure,true);assert.equal(failure.diagnostic.sseJsonFailure,false);assert.ok(failure.diagnostic.contentLength<json.length);return true;
+    });assert.equal(stream.state.cancelled,1);assert.equal(calls,1,'wire-limit errors must not trigger a transport retry');
+  }
+  const courseStream=boundedSSE(wire,{close:false});let courseCalls=0;
+  await assert.rejects(()=>reply(config,input,{onDelta(){},fetch:async(_url,init)=>{courseCalls++;assert.equal(JSON.parse(init.body).max_tokens,450);return courseStream.response;}}),failure=>failure.code==='response'&&failure.diagnostic.sseReadFailure===true);
+  assert.equal(courseStream.state.cancelled,1);assert.equal(courseCalls,1,'default courses retain their 1 MiB wire budget');
+});
+
+test('even maximum-token requests cannot consume an unbounded SSE wire stream',async()=>{
+  const frame='data: '+JSON.stringify({choices:[],provider_metadata:'m'.repeat(32768)})+'\n\n',wire=frame.repeat(Math.ceil((8*1024*1024+1)/frame.length));
+  const stream=boundedSSE(wire,{close:false});assert.ok(stream.size>8*1024*1024);let calls=0;
+  await assert.rejects(()=>requestJSON(config,{...workshopRequest,maxTokens:8000},{onDelta(){},fetch:async()=>{calls++;return stream.response;}}),failure=>{
+    assert.equal(failure.code,'response');assert.equal(failure.diagnostic.sseReadFailure,true);assert.equal(failure.diagnostic.sseJsonFailure,false);assert.equal(failure.diagnostic.contentLength,0);return true;
+  });assert.equal(calls,1);assert.equal(stream.state.cancelled,1);assert.ok(stream.state.read<stream.size,'the reader stops before consuming an unlimited metadata stream');
+});
+
+test('the unchanged 128 KiB decoded-content guard cancels a large-budget SSE reply before saving or repairing it',async()=>{
+  const json=JSON.stringify({text:'短回复',artifacts:[{content:'x'.repeat(128*1024+1)}]}),stream=boundedSSE(event({content:json}),{close:false});let calls=0;
+  assert.ok(stream.size<1024*1024,'decoded content, rather than wire overhead, is the exceeded limit');
+  await assert.rejects(()=>requestJSON(config,{...workshopRequest,maxTokens:8000},{onDelta(){},fetch:async()=>{calls++;return stream.response;}}),failure=>{
+    assert.equal(failure.code,'response');assert.equal(failure.diagnostic.phase,'json-parse');assert.ok(failure.diagnostic.contentLength>128*1024);assert.equal(failure.diagnostic.sseReadFailure,false);assert.equal(failure.diagnostic.sseJsonFailure,false);assert.equal(failure.formatRepairAttempted,undefined);return true;
+  });assert.equal(stream.state.cancelled,1);assert.equal(calls,1,'a decoded size failure never reaches format repair');
+});
+
 test('an explicitly budgeted workshop stream remains active beyond 25 seconds while bytes arrive',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const stream=controlledBody(),updates=[];let signal;

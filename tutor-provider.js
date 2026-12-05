@@ -7,6 +7,7 @@
 
   const RESPONSE_BYTES = 128 * 1024;
   const STREAM_BYTES = 1024 * 1024;
+  const MAX_STREAM_BYTES = 8 * STREAM_BYTES;
   const MESSAGE_LIMIT = 1200;
   const HISTORY_LIMIT = 12;
   const HISTORY_TEXT_LIMIT = 16000;
@@ -149,7 +150,7 @@
     }
   }
 
-  async function* eventData(result, activity,wire) {
+  async function* eventData(result, activity,wire,wireLimit=STREAM_BYTES) {
     let pending = '';
     let data = [];
     let name = '';
@@ -159,7 +160,7 @@
       else if(line.startsWith('event:')){name=eventType(line.slice(6).trim());if(!wire.types.includes(name)&&wire.types.length<6)wire.types.push(name);}
       else if(line&&!line.startsWith(':')&&!line.startsWith('id:')&&!line.startsWith('retry:'))wire.unknownLines++;
     }
-    for await (const chunk of responseChunks(result, STREAM_BYTES, activity)) {
+    for await (const chunk of responseChunks(result, wireLimit, activity)) {
       pending += chunk;
       let newline;
       while ((newline = pending.search(/[\r\n]/)) >= 0) {
@@ -211,14 +212,14 @@
     return '';
   }
 
-  async function readStream(result, onDelta, activity) {
+  async function readStream(result, onDelta, activity,wireLimit=STREAM_BYTES) {
     let content = '';
     let visible = '';
     let hasChoices=false,finishReason=null;
     const toolIndexes=new Set();
     const wire={events:0,lines:0,dataLines:0,choices:0,types:[],errorCode:null,done:false,readFailure:false,jsonFailure:false,unknownLines:0};
     const meta=phase=>diagnostic(phase,result,{hasChoices,finishReason,contentLength:content.length,toolCallCount:toolIndexes.size,wire});
-    try {for await (const {payload,name} of eventData(result, activity,wire)) {
+    try {for await (const {payload,name} of eventData(result, activity,wire,wireLimit)) {
       if (!payload.trim()) continue;
       if (payload.trim() === '[DONE]') {wire.done=true;break;}
       let event;
@@ -350,7 +351,12 @@
         throw fail('provider');
       }
       if (/^text\/event-stream(?:\s*;|$)/i.test(response.headers.get('content-type') || '')) {
-        try { return await readStream(response, onDelta, activity); }
+        // Long file replies may contain thousands of small deltas with repeated
+        // provider metadata. Budget that wire overhead separately from the
+        // unchanged decoded-content limit, while keeping short courses at 1 MiB.
+        const tokens=body.max_tokens;
+        const wireLimit=Number.isInteger(tokens)&&tokens>=32&&tokens<=8000?Math.min(MAX_STREAM_BYTES,Math.max(STREAM_BYTES,tokens*1024)):STREAM_BYTES;
+        try { return await readStream(response, onDelta, activity,wireLimit); }
         catch(error){
           const meta=error?.diagnostic;
           if(emptyRetry&&error?.code==='response'&&meta?.phase==='empty-content'&&meta.contentLength===0&&meta.toolCallCount===0&&meta.sseChoiceCount===0&&!meta.sseReadFailure&&!meta.sseJsonFailure&&!meta.sseErrorCode){

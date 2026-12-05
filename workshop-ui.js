@@ -8,11 +8,14 @@ window.createSingleWorkshopUI = function (ctx) {
   const Preview = window.AcademyWorkshopPreview;
   const Agent = window.AcademyWorkshopAgent;
   const AssetAPI=window.AcademyWorkshopAssets;
+  const Site=window.AcademyWorkshopSite,SiteGuide=window.AcademyWorkshopSiteGuide;
   const assetStore=ctx.assetStore;
   const content = ctx.workshopDefinition || window.AcademyWorkshopContent;
   const storageKey = 'qicheng.workshop.'+content.id+'.v1';
   const modelStorageKey = 'qicheng.tutor.model.v1';
   const projectId = content.id, base = '#/workshop/'+projectId;
+  const personalSite=projectId==='personal-site';
+  let siteHostId='';
   const own = (value,key) => Object.prototype.hasOwnProperty.call(value,key);
   const trim = value => String(value || '').trim();
   const q = selector => main.querySelector(selector);
@@ -31,6 +34,7 @@ window.createSingleWorkshopUI = function (ctx) {
     'monthly-review':{category:'工作提效',filter:'work',input:'订单、退款、目标和版本说明',outcome:'可追溯、能核对和返工的复盘包'}
   }[projectId];
   const selected = () => record.artifacts.find(item => item.id === record.selectedArtifactId) || record.artifacts[0] || null;
+  const siteEntry=()=>personalSite?(record.artifacts.find(item=>item.kind==='file'&&item.path==='index.html')||record.artifacts.find(item=>item.kind==='file'&&/\.html?$/i.test(item.path))):null;
   const urlFor = id => base + (id ? '/' + encodeURIComponent(id) : '');
   let record = P.create(projectId), modelConfig = null, pending = null;
   let modelIssue = 'missing';
@@ -116,7 +120,7 @@ window.createSingleWorkshopUI = function (ctx) {
     return requestError?`<p class="workshop-chat-request-error" role="status">${esc(requestError)}</p>`:'';
   }
   function suggestions() {
-    if(record.artifacts.some(item=>item.content.trim()))return [['review-with-ai','让 AI 审这一版'],['guide-acceptance','带我实际验收'],['refine-project','根据观察改一轮'],['prepare-delivery','准备交付']].map(([action,label])=>button(action,label,'ghost',!!pending||!!probeRequest)).join('');
+    if(record.artifacts.some(item=>item.content.trim()))return [['review-with-ai','让 AI 审这一版'],['guide-acceptance','带我实际验收'],['refine-project','根据观察改一轮'],[personalSite?'start-site-publish':'prepare-delivery',personalSite?'带我发布上线':'准备交付']].map(([action,label])=>button(action,label,'ghost',!!pending||!!probeRequest)).join('');
     return content.startingSuggestions.slice(0,3).map(text=>`<button type="button" data-workshop-suggestion="${esc(text)}" ${pending?'disabled':''}>${esc(text)}</button>`).join('');
   }
   function helpMarkup() {
@@ -187,6 +191,12 @@ window.createSingleWorkshopUI = function (ctx) {
     if(!guide)return '';
     return `<details class="workshop-publish-guide"><summary>${esc(guide.title)}</summary><ol>${guide.steps.map(item=>`<li><strong>${esc(item.title)}</strong><p>${esc(item.text)}</p>${item.href?external(item.href,'打开相关说明'):''}</li>`).join('')}</ol><dl>${guide.troubleshooting.map(item=>`<dt>${esc(item.problem)}</dt><dd>${esc(item.action)}</dd>`).join('')}</dl></details>`;
   }
+  function sitePublishMarkup(){
+    if(!personalSite||!SiteGuide||!Site)return '';
+    const inspection=Site.inspect(record,localAssets),provider=SiteGuide.host(siteHostId);
+    const preparation=inspection.entryId?`找到首页 index.html；本次涉及 ${inspection.files.length} 个网站文件。${inspection.issues.length?'下面这些线索值得先核对。':'可以继续做实际检查和部署准备。'}`:'先让导师帮你形成网站文件，再一起检查和准备发布。';
+    return `<section class="workshop-site-publish"><header><span class="eyebrow">从文件到实际使用</span><h3>上线这一步，我陪你走</h3><p>先检查这一版，再选空间、实际打开，最后亲自更新。每次在对话里做一小步。</p></header><section class="site-publish-current"><h4>这一版的发布准备</h4><p>${esc(preparation)}</p>${inspection.issues.length?`<ul>${inspection.issues.slice(0,3).map(issue=>`<li><strong>${esc(issue.path||'当前项目')}</strong>：${esc(issue.message)}<small>${esc(issue.action)}</small></li>`).join('')}</ul>`:''}<p class="field-hint">这里只检查文件与源码线索；没有告警，也不表示功能、公开访问或中国大陆网络已经通过。</p><div class="workshop-actions">${button('site-diagnose',inspection.issues.length?'带我处理这一处':'带我实际检查','secondary',!!pending)}${button('download-site-package','下载仅网站文件','primary',!state().fileCount)}</div><p class="field-hint">发布包按页面引用整理；课堂笔记、未引用资料和执行记录留在项目备份里。</p></section><section><h4>选一条适合你的路径</h4><p class="field-hint">托管空间免费与域名免费分开看。境内可用要由实际访问确认，不以预览成功代替。</p><div class="site-host-options">${SiteGuide.hosts.map(host=>`<details class="site-host-card" data-site-host="${host.id}" ${siteHostId===host.id?'open':''}><summary><strong>${esc(host.name)}</strong><span>${esc(host.fit)}</span></summary><div><p><strong>免费范围：</strong>${esc(host.cost)}</p><p><strong>访问条件：</strong>${esc(host.access)}</p><p><strong>准备：</strong>${esc(host.needs)}</p>${button('choose-site-host','按这个方案带我做','secondary',!!pending,`data-site-host-id="${host.id}"`)}<div class="site-host-sources">${external(host.entry,'打开平台入口')}${host.sources.map(source=>external(source.url,source.title)).join('')}</div></div></details>`).join('')}</div><p class="field-hint">官方资料核对：${esc(SiteGuide.verifiedAt)}。使用前核对平台当前套餐；出现收费或不符合条件时可以换路径。</p></section>${provider?`<details class="site-host-walkthrough"><summary>${esc(provider.name)} · 需要时查看完整操作</summary><ol>${provider.steps.map(step=>`<li><strong>${esc(step.title)}</strong><p>${esc(step.do)}</p><small>观察：${esc(step.look)}</small></li>`).join('')}</ol><p class="field-hint">这是操作参考，实际进度以你在对话里带回的现象为准。</p></details>`:''}<section><h4>网址能打开之后，还要走一步</h4><p>在普通网络和手机流量查看当前版内容，实际试一个重要操作；然后由你选一处内容更新，部署到同一个项目并复看。</p><div class="workshop-actions">${button('site-verify','带我检查正式网址','secondary',!!pending)}${button('site-update','我来更新一次','secondary',!!pending)}</div></section></section>`;
+  }
   function deliveryMarkup() {
     const delivery=record.delivery||{summary:'',url:'',note:'',confirmed:false},s=state();
     return `<section class="workshop-delivery-panel"><div class="section-heading"><h3>本次交付记录（选填）</h3>${button('toggle-delivery','返回产物','ghost')}</div><p>按你选择的用途记录一次实际交付或运行观察，不要求固定栏目、联系方式或他人反馈。</p>${record.delivery?`<p class="field-hint">${s.deliveryCurrent?(s.completed?'这次交付已由你确认。':'这份记录尚待确认。'):'产物已有变化，原交付记录保留，请按新内容复核。'}</p>`:''}<label class="form-group"><span class="input-label">这次交付了什么</span><input class="form-input" data-workshop-delivery-field="summary" maxlength="1000" value="${esc(delivery.summary)}"></label><label class="form-group"><span class="input-label">实际地址（选填）</span><input class="form-input" data-workshop-delivery-field="url" maxlength="2048" value="${esc(delivery.url)}"></label><span data-workshop-public-link>${external(delivery.url,'亲自打开地址','button secondary')}</span><label class="form-group"><span class="input-label">实际运行、使用或核查观察</span><textarea class="form-textarea" rows="5" maxlength="3000" data-workshop-delivery-field="note">${esc(delivery.note)}</textarea></label><div class="workshop-checks"><label><input type="checkbox" data-workshop-delivery-confirmed ${deliveryConfirmed?'checked':''}><span>我已经实际查看或使用这次文件/链接，并确认上述记录。</span></label></div><div class="workshop-actions">${button('record-delivery','保存本人确认','primary',!deliveryConfirmed||trim(delivery.summary).length<4)}</div><p class="field-hint">确认需要实际文件、有效链接或你提供的真实公开地址。这里不会替你发布或自动判定运行成功。</p>${publishGuide()}</section>`;
@@ -201,12 +211,13 @@ window.createSingleWorkshopUI = function (ctx) {
     if(artifactTab==='preview'&&!isHTML(item))artifactTab='read';
     const list=record.artifacts.length?`<details class="workshop-artifact-picker"><summary><span>${esc(item?.title||'选择作品')}</span><small>切换 · ${s.artifactCount} 项</small></summary><div class="workshop-artifact-list" role="group" aria-label="项目产物">${record.artifacts.map(artifact=>`<button type="button" data-workshop-artifact="${artifact.id}" aria-pressed="${item?.id===artifact.id}"><span>${kindNames[artifact.kind]}</span><strong>${esc(artifact.title)}</strong></button>`).join('')}</div></details>`:'';
     const views=[...(item?[['read',item.kind==='file'&&!/\.md$/i.test(item.path)?'查看代码':'阅读作品'],['edit','编辑内容'],...(isHTML(item)?[['preview','预览作品']]:[])]:[]),...(s.fileCount?[['review','查看技术检查']]:[]),...(s.fileCount||record.history?.length?[['history','比较与恢复版本']]:[])];
-    const quickViews=item?(isHTML(item)?[['preview','网页预览'],['read','源码'],['review','验收检查']]:[['read',analysisProject?'报告阅读':'阅读作品'],['edit','编辑内容']]):[];
+    const quickViews=[...(item?(isHTML(item)?[['preview','网页预览'],['read','源码'],['review','验收检查']]:[...(siteEntry()?[['preview','网页预览']]:[]),['read',analysisProject?'报告阅读':'阅读作品'],['edit','编辑内容']]):[]),...(personalSite?[['publish','发布上线']]:[])];
     const quickTabs=quickViews.length?`<div class="workshop-quick-views" role="group" aria-label="当前作品视图">${quickViews.map(([id,label])=>`<button type="button" aria-pressed="${artifactTab===id}" data-workshop-artifact-tab="${id}">${label}</button>`).join('')}</div>`:'';
     const tabs=`<div class="workshop-view-navigation">${['edit','review','history'].includes(artifactTab)?`<button type="button" class="text-link" data-workshop-artifact-tab="${isHTML(item)?'preview':'read'}">← 回到作品</button><span>${({edit:'编辑内容',review:'技术检查',history:'版本对比'})[artifactTab]}</span>`:''}</div>`;
     let body;
     if(selectedAssetId){const asset=localAssets.find(item=>item.id===selectedAssetId);body=asset?`<section class="workshop-binary-asset"><h3>${esc(asset.name)}</h3><p>${asset.role==='input'?'这是本项目选择的原始文件。导师可以按你的请求读取工作表并运行分析。':'这是工具实际生成并保存的文件。'}</p><p class="field-hint">${Math.ceil(asset.size/1024)} KB · SHA256 ${asset.sha256.slice(0,16)}…</p>${button('download-asset','下载原文件','primary',false,`data-asset-id="${asset.id}"`)}${asset.mime==='image/png'?'<img class="workshop-tool-image" data-tool-image="'+asset.id+'" alt="'+esc(asset.name)+'">':''}${button('back-to-artifact','返回作品','ghost')}</section>`:'<p>这个文件尚未载入。</p>';}
     else if(deliveryOpen)body=deliveryMarkup();
+    else if(artifactTab==='publish')body=sitePublishMarkup();
     else if(artifactTab==='review')body=reviewMarkup();
     else if(artifactTab==='history')body=historyMarkup();
     else if(!item)body='<div class="workshop-empty"><h3>对话中按需要形成产物</h3><p>项目笔记、计划、代码文件和链接会放在这里。先说你想做什么，不用填固定资料。</p></div>';
@@ -241,8 +252,8 @@ window.createSingleWorkshopUI = function (ctx) {
     const hint=q('[data-workshop-chat-input-help]');if(hint)hint.textContent=filesImporting?'资料正在保存，完成后即可发送。':modelConfig?'Enter 发送 · Shift + Enter 换行':'连接模型后才能获得 AI 回复，已有产物仍可阅读、编辑和下载。';
     const suggest=q('[data-workshop-suggestions]');if(suggest)suggest.innerHTML=suggestions();
     const retry=q('[data-workshop-action="retry-message"]');if(retry)retry.disabled=!!pending||!!filesImporting||!modelConfig;
-    for(const action of ['review-with-ai','guide-acceptance','refine-project','prepare-delivery','run-preview-check','checkpoint-version','restore-version'])for(const control of main.querySelectorAll(`[data-workshop-action="${action}"]`))control.disabled=!!pending||!!probeRequest||(action==='checkpoint-version'&&!state().fileCount);
-    for(const control of main.querySelectorAll('.workshop-project-header-actions [data-workshop-action="download-package"]'))control.disabled=!state().fileCount;
+    for(const action of ['review-with-ai','guide-acceptance','refine-project','prepare-delivery','run-preview-check','checkpoint-version','restore-version','start-site-publish','choose-site-host','site-diagnose','site-verify','site-update'])for(const control of main.querySelectorAll(`[data-workshop-action="${action}"]`))control.disabled=!!pending||!!probeRequest||(action==='checkpoint-version'&&!state().fileCount);
+    for(const control of main.querySelectorAll('.workshop-project-header-actions :is([data-workshop-action="download-package"],[data-workshop-action="download-site-package"])'))control.disabled=!state().fileCount;
     refreshSaveMessage();refreshProgress();
   }
   function scrollChat(force=false){const node=q('[data-workshop-chat-log]');if(node&&(force||node.scrollHeight-node.scrollTop-node.clientHeight<100))node.scrollTop=node.scrollHeight;}
@@ -287,7 +298,7 @@ window.createSingleWorkshopUI = function (ctx) {
     if(artifactId&&record.artifacts.some(item=>item.id===artifactId))record=P.select(record,artifactId);
     else if(!record.selectedArtifactId&&record.artifacts.length)record=P.select(record,record.artifacts[0].id);
     welcome();loadModelConfig();save();loadAssets();const item=selected();if(item&&artifactTab==='read'&&isHTML(item))artifactTab='preview';
-    main.innerHTML=`<div class="workshop-page workshop-chat-page workshop-design-studio ${analysisProject?'workshop-analysis-studio':''}"><header class="workshop-chat-header"><div class="workshop-project-heading"><a class="button secondary workshop-back-link" href="#/workshop">${icon('arrow')} 返回实战工坊</a><div><div class="workshop-heading-line"><h1>${esc(content.title)}</h1><span class="workshop-project-badge">${esc(content.levelLabel||'初级')} · ${state().completed?'已记录交付':'开放带教'}</span></div><p>${analysisProject?'左侧追问口径与核对结果，右侧阅读实际报告和图表':'左侧告诉教练怎么改，右侧看作品、切换预览并继续完善'}</p><span class="sr-only" data-workshop-progress-label></span></div></div><div class="workshop-project-header-actions">${button('download-package',analysisProject?'下载分析文件包':'下载作品文件包','primary',!state().fileCount)}</div></header>${warning()}<div class="workshop-chat-layout" data-mobile-open="${mobileOpen}"><section class="workshop-conversation" aria-label="AI 项目带教">${conversationMarkup()}</section><aside class="workshop-studio" data-workshop-studio aria-label="项目产物工作台">${studioMarkup()}</aside></div></div>`;refreshComposer();mountPreview();scrollChat(true);
+    main.innerHTML=`<div class="workshop-page workshop-chat-page workshop-design-studio ${analysisProject?'workshop-analysis-studio':''}"><header class="workshop-chat-header"><div class="workshop-project-heading"><a class="button secondary workshop-back-link" href="#/workshop">${icon('arrow')} 返回实战工坊</a><div><div class="workshop-heading-line"><h1>${esc(content.title)}</h1><span class="workshop-project-badge">${esc(content.levelLabel||'初级')} · ${state().completed?'已记录交付':'开放带教'}</span></div><p>${analysisProject?'左侧追问口径与核对结果，右侧阅读实际报告和图表':'左侧告诉教练怎么改，右侧看作品、切换预览并继续完善'}</p><span class="sr-only" data-workshop-progress-label></span></div></div><div class="workshop-project-header-actions">${button(personalSite?'download-site-package':'download-package',personalSite?'下载网站文件':analysisProject?'下载分析文件包':'下载作品文件包','primary',!state().fileCount)}</div></header>${warning()}<div class="workshop-chat-layout" data-mobile-open="${mobileOpen}"><section class="workshop-conversation" aria-label="AI 项目带教">${conversationMarkup()}</section><aside class="workshop-studio" data-workshop-studio aria-label="项目产物工作台">${studioMarkup()}</aside></div></div>`;refreshComposer();mountPreview();scrollChat(true);
   }
   function renderCurrentRoute(){const parts=location.hash.split('/');render(parts[2],parts[3]);}
   function newArtifact(kind){
@@ -336,7 +347,7 @@ window.createSingleWorkshopUI = function (ctx) {
     const asset=target.closest('[data-workshop-asset]');if(asset&&current()){selectedAssetId=asset.dataset.workshopAsset;renderStudio();return;}
     const version=target.closest('[data-workshop-version]');if(version&&current()&&detailCurrent()){historySelectedId=version.dataset.workshopVersion;historyView='before';artifactTab='history';renderStudio();return;}
     const artifact=target.closest('[data-workshop-artifact]');if(artifact&&current()){selectedAssetId='';cancelPreviewCheck();commit(P.select(record,artifact.dataset.workshopArtifact));const item=selected();artifactTab=isHTML(item)?'preview':'read';deliveryOpen=false;history.replaceState(null,'',urlFor(item?.id));renderStudio();return;}
-    const tab=target.closest('[data-workshop-artifact-tab]');if(tab&&current()){selectedAssetId='';artifactTab=tab.dataset.workshopArtifactTab;deliveryOpen=false;renderStudio();return;}
+    const tab=target.closest('[data-workshop-artifact-tab]');if(tab&&current()){selectedAssetId='';artifactTab=tab.dataset.workshopArtifactTab;if(artifactTab==='preview'&&!isHTML(selected())&&siteEntry())commit(P.select(record,siteEntry().id));deliveryOpen=false;renderStudio();return;}
     const suggestion=target.closest('[data-workshop-suggestion]');if(suggestion&&current()){await sendMessage(suggestion.dataset.workshopSuggestion);return;}
     const course=target.closest('[data-workshop-course]');if(course&&current()){try{cancelPending('补课前已保留原消息。');const artifactId=record.artifacts.some(item=>item.id===course.dataset.workshopReturnArtifact)?course.dataset.workshopReturnArtifact:record.selectedArtifactId;commit(P.setHelp(record,{courseSlug:course.dataset.workshopCourse,artifactId,issue:course.dataset.workshopIssue}));}catch(failure){event.preventDefault();error(failure.message);}return;}
     const node=target.closest('[data-workshop-action]');if(!node||node.disabled||node.dataset.workshopProject!==projectId)return;const action=node.dataset.workshopAction;
@@ -347,6 +358,24 @@ window.createSingleWorkshopUI = function (ctx) {
       if(action==='load-remote'&&remoteRecord){cancelPreviewCheck();if(pending){clearPendingNotice(pending);pending.controller.abort();pending=null;}record=remoteRecord;remoteRecord=null;writeBlocked=false;storageWarning='';requestError='';failedMessage=false;lastArtifactIds=[];renderCurrentRoute();return;}
       if(action==='keep-local'&&remoteRecord){openDialog('继续使用本页项目？','<p>本页对话和产物会替换其他标签页刚保存的版本，可以先导出本页记录。</p>',`<button class="button secondary" data-action="close-dialog">先保留两份</button><button class="button primary" data-workshop-confirm-local="${projectId}">使用本页项目</button>`);return;}
       if(!current()||!detailCurrent())return;
+      if(action==='download-site-package'&&personalSite){
+        if(!Site||!AssetAPI)throw Error('网站发布文件组件尚未载入，请刷新后重试。');
+        const source=record,revision=record.revision,assets=assetStore?await assetStore.list(projectId):[];
+        if(!current()||record!==source||record.revision!==revision)throw Error('网站文件刚有更新，请确认当前版后重新下载。');
+        const files=Site.deploymentFiles(source,assets);download('personal-site-publish.zip',AssetAPI.zip(files),'application/zip');return;
+      }
+      if(personalSite&&['start-site-publish','choose-site-host','site-diagnose','site-verify','site-update'].includes(action)){
+        if(!SiteGuide)throw Error('上线带教资料尚未载入，请刷新后重试。');
+        const provider=action==='choose-site-host'?SiteGuide.host(node.dataset.siteHostId):null;
+        if(action==='choose-site-host'&&!provider)return;
+        if(provider)siteHostId=provider.id;
+        selectedAssetId='';deliveryOpen=false;artifactTab='publish';renderStudio();
+        const requestAction=provider?'host':({'start-site-publish':'publish','site-diagnose':'diagnose','site-verify':'verify','site-update':'update'})[action];
+        if(mobileOpen){mobileOpen=false;q('.workshop-chat-layout')?.setAttribute('data-mobile-open','false');}
+        await sendMessage(SiteGuide.actionPrompt(requestAction,provider?.id));
+        if(current()){artifactTab='publish';renderStudio();}
+        return;
+      }
       if(action==='attach-files'){event.preventDefault();if(!pending&&!filesImporting)q('[data-workshop-attach]')?.click();return;}
       if(own(reviewRequests,action)){if((action==='review-with-ai'||action==='guide-acceptance')&&!await runPreviewCheck())return;if(current()&&detailCurrent())await sendMessage(reviewRequests[action],{intent:action==='review-with-ai'?'review':'coach'});return;}
       if(action==='run-preview-check'){await runPreviewCheck();return;}

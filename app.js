@@ -92,6 +92,9 @@
   const worksUI = window.createCourseWorksUI({courses:tutorCourses,main,esc,icon,toast,openDialog,closeDialog:()=>dialog.close(),download,store:worksStore});
   workshopUI = window.createWorkshopUI({main,esc,icon,toast,openDialog,closeDialog:()=>dialog.close(),download,copyText,
     courses:tutorCourses,answerPreview,assetStore:workshopAssetStore,openModelSettings:()=>getTutor('meeting').configureModel(),renderApp:render,onProgress:()=>{if(workshopUI)updateShell();}});
+  const harnessUI=window.createHarnessPracticeUI?.({main,esc,icon,toast,openDialog,closeDialog:()=>dialog.close(),
+    openModelSettings:()=>getTutor('meeting').configureModel(),
+    getWebMaterials:()=>{const record=workshopUI.exportData()['personal-site'];return (record?.artifacts||[]).filter(item=>item.kind==='file'&&/\.(?:html?|css|js|json|svg|txt|xml|webmanifest)$/i.test(item.path)||['note','plan'].includes(item.kind)).map(item=>({path:item.kind==='file'?'project/'+item.path:'materials/'+item.id+'.md',content:item.content}));}});
   const homeUI=window.createHomeUI?.({main,esc,icon,courses:tutorCourses,library:libraryUI,worksStore,answerPreview,openModelSettings:()=>getTutor('meeting').configureModel(),toast,copyText,saveWork:saveCoachWork,onProgress:updateShell});
   const labUI=window.createLabUI?.({main,esc,icon,worksStore,answerPreview,openModelSettings:()=>getTutor('meeting').configureModel(),toast,saveWork:saveCoachWork,onProgress:updateShell});
   const themePicker=$('#theme-picker');if(themePicker&&window.AcademyTheme)themePicker.innerHTML=window.AcademyTheme.selectorMarkup();
@@ -232,9 +235,11 @@
     else if(page==='project')P.render(id);
     else if(page==='tutor'){const tutor=getTutor(id);if(tutor && location.hash===tutor.href)tutor.render();else renderNotFound();}
     else if(page==='works')worksUI.render(id);
-    else if(page==='workshop')workshopUI.render(id,step);
+    else if(page==='workshop'){if(harnessUI&&id==='personal-site-delivery')harnessUI.render();else{workshopUI.render(id,step);if(!id&&harnessUI)main.insertAdjacentHTML('beforeend',harnessUI.directoryCard());}}
     else if(page==='workflow'){const experiment=workflows.get(id);if(experiment)experiment.render();else renderNotFound();}
     else (routes[page]||renderNotFound)();
+    if(page==='settings'&&harnessUI)main.querySelector('.settings-grid')?.insertAdjacentHTML('beforeend',harnessUI.settingsCard());
+    if(page==='artifacts')harnessUI?.attachResults();
     updateShell();window.scrollTo({top:0,behavior:'instant'});
     document.title=`${({overview:'学习总览',workshop:'实战工坊',route:'课程中心',tasks:'任务实验室',artifacts:'我的成果',settings:'学习设置',works:'我的作品',tutor:'AI 教练课',workflow:'工作流实验',project:['start','path'].includes(id)?'动手练习':'学习计划与记录',lesson:lessonById(id)?.title,task:taskById(id)?.title})[page] || '启程'} · 启程`;
   }

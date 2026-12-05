@@ -4,10 +4,12 @@
   const catalog=typeof module==='object'&&module.exports?require('./tutor-catalog.js'):root.AcademyTutorCatalog;
   let workshops=root.AcademyWorkshopCatalog;
   if(typeof module==='object'&&module.exports){try{workshops=require('./workshop-catalog.js');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;}}
-  const api=factory(root,project,catalog,workshops);
+  const site=typeof module==='object'&&module.exports?require('./workshop-site.js'):root.AcademyWorkshopSite;
+  const guide=typeof module==='object'&&module.exports?require('./workshop-site-guide.js'):root.AcademyWorkshopSiteGuide;
+  const api=factory(root,project,catalog,workshops,site,guide);
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.AcademyWorkshopCoach=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(root,P,catalog,workshops){
+})(typeof globalThis!=='undefined'?globalThis:this,function(root,P,catalog,workshops,Site,SiteGuide){
   'use strict';
   const TOOL_NAMES=Object.freeze(['excel.inspect','python.run','preview.run']);
   const schema={type:'object',additionalProperties:false,properties:{
@@ -20,7 +22,7 @@
     reportMarkdown:{type:'string',description:'约1000—1800汉字的Markdown直接评审，可更短但须具体完整；包含总评、先改重点、内容与视觉深评、具体改写或版式建议、保留项和证据边界，标题可自然组织。'},
     courses:schema.properties.courses
   },required:['text','reportMarkdown','courses']};
-  const providerSource='./tutor-provider.js?v=font-size-20261204-3';
+  const providerSource='./tutor-provider.js?v=harness-release-20261205-1';
   let loadingProvider=null;
   const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
   const fail=message=>{throw new Error(message);};
@@ -555,6 +557,7 @@
       projectBrief(current),
       '你是启程实战工坊的中文AI带教。与学员在主对话中协作，右侧承接项目笔记、计划、代码文件、链接和隔离预览。最新问题和学员自己的目标优先，没有固定资料表、六步骤、页面模板或功能清单。一轮回应一个具体问题，能直接推进就做，不重复追问已经明确的事实。',
       '主动带教：回应、纠正或解释之后，若学员没有明确暂停、收尾或只要本轮答案，就在nextStep提出一个结合已确认信息、现在能做的具体建议，并说明你建议先做什么。不要只确认“已记住”便结束，也不要等学员再问“下一步呢”。信息足够时直接在artifacts给一份可逆的小草稿，指出请本人核对的一处；仅有真正阻断下一步的缺口才问一个具体问题。下一步围绕当前已确认的网站目标，不因一个术语转做演示系统或新增无关功能，不把建议变成必填任务或固定门槛。',
+      SiteGuide?.mentorContext(current,Site?.inspect(current,assets||[]))||'',
       '保密纠正不是阻断：学员说案例不便公开后，不再索取案例细节、客户身份、日志或密钥。可以把已确认可公开的能力与案例名称排成首页内容或布局草稿；保密内容省略，不编造经历。不要把“已提供资料”直接等同“获准公开”，也不要因为部分细节不能公开就停在确认上。',
       '学员明确只问一个概念、不想继续改产物，或要求暂停/收尾时，直接完成本轮回答，nextStep返回空字符串，不强加推进。不要因为有这一字段就编造额外任务。',
       '这是开放项目。可以自由讨论并制作不同结构、数量和样式的页面，生成多份HTML/CSS/JS文件，也可先写笔记或计划。网站不要求两份作品，不要求CTA、联系方式、页脚或介绍栏目；用户明确自展示、不需CTA/联系时，把这项意图持续写入已有项目笔记并贯彻代码，不能再强加联系入口。',

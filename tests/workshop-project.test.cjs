@@ -8,6 +8,15 @@ const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
 const item=(id='home',content='<h1>我的展示</h1>',path='index.html')=>({id,kind:'file',title:'我的页面',content,path});
 const note=(id='intent',content='纯自展示，不需要CTA或联系入口。')=>({id,kind:'note',title:'项目方向',content,path:''});
 
+test('an inline SVG favicon cannot leave quoted markup in the isolated website preview',()=>{
+  const source='<!doctype html><html><head><link rel="icon" href="data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'><text>书</text></svg>"></head><body><h1>阅读角</h1></body></html>';
+  const record=P.upsert(P.create('personal-site'),item('home',source));
+  const preview=P.previewHTML(record);
+  assert.match(preview,/<body ><h1>阅读角<\/h1>/);
+  assert.doesNotMatch(preview,/<svg|<text>|<\/svg>|<link/);
+  assert.equal(P.files(record)[0].content,source,'preview cleanup never changes the downloadable source');
+});
+
 test('an open project has no profile, template, contact or two-work gate',()=>{
   const empty=P.create();assert.equal(empty.schemaVersion,3);assert.deepEqual(empty.artifacts,[]);assert.equal(empty.selectedArtifactId,'');assert.equal(empty.legacy,null);
   assert.equal(P.previewHTML(empty),'');

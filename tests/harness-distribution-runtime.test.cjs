@@ -1,0 +1,13 @@
+'use strict';
+
+/* Opt-in real macOS installation into an isolated initialized-profile fixture.
+ * This does not launch Desktop's GUI or change the person's normal profile. */
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const Installer=require('../harness/distribution/install.cjs');
+const kit=process.env.QICHENG_OFFLINE_KIT_DIR;
+test('the real official Mac runtime installs the release offline with a fresh store and preserves its isolated profile',{skip:!kit||process.platform!=='darwin'},async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'学院离线真实 安装-')),home=path.join(directory,'初始化配置 空缓存'),profile=path.join(home,'profiles/desktop');t.after(()=>fs.rm(directory,{recursive:true,force:true}));await fs.mkdir(profile,{recursive:true});
+  const before={name:'dsh-profile-desktop',private:true,dependencies:{},dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}},validationMarker:'EXPLICIT_ALREADY_INITIALIZED_ISOLATED_PROFILE_FIXTURE'};await fs.writeFile(path.join(profile,'package.json'),JSON.stringify(before,null,2));await fs.writeFile(path.join(profile,'pnpm-workspace.yaml'),'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n');await fs.writeFile(path.join(profile,'cordis.yml'),'[]\n');await fs.writeFile(path.join(profile,'cordis.patch.yml'),'# ORIGINAL_ISOLATED_PATCH\n[]\n');
+  const result=await Installer.install({kitDirectory:kit,home});assert.equal(result.enabled,true);const after=JSON.parse(await fs.readFile(path.join(profile,'package.json'),'utf8')),installed=JSON.parse(await fs.readFile(path.join(profile,'node_modules/@qicheng/dsh-academy/package.json'),'utf8'));assert.equal(after.validationMarker,before.validationMarker);assert.deepEqual(after.dsh.profile.bundles,[...before.dsh.profile.bundles,Installer.PACKAGE]);assert.equal(installed.version,result.packageVersion);assert.equal(installed.engines.dsh,Installer.RUNTIME);assert.deepEqual(installed.dependencies||{},{});assert.deepEqual(JSON.parse(await fs.readFile(path.join(result.backupDirectory,'package.json'),'utf8')),before);assert.equal(await fs.readFile(path.join(profile,'cordis.patch.yml'),'utf8'),'# ORIGINAL_ISOLATED_PATCH\n[]\n');
+  const modules=await fs.readFile(path.join(profile,'node_modules/.modules.yaml'),'utf8');assert.ok(modules.includes('empty-package-store'));assert.ok(modules.includes('.academy-install-backups'));const lock=await fs.readFile(path.join(profile,'pnpm-lock.yaml'),'utf8');assert.equal(/tarball:\s*https?:/.test(lock),false,'the dependency graph is carried by the local archive, not remote package tarballs');assert.equal(Object.keys(after.dependencies).length,1);
+});
