@@ -59,11 +59,47 @@ async function profileInfo(home){
   try{for(const name of [root,path.join(root,'profiles'),directory]){const s=await fsp.lstat(name);if(!s.isDirectory()||s.isSymbolicLink())failure('PROFILE_PATH','客户端配置目录不是普通目录，安装已停止，原配置未修改。');}stat=await fsp.lstat(file);if(!stat.isFile()||stat.isSymbolicLink())failure('PROFILE_PATH','客户端配置文件不是普通文件。');value=JSON.parse(await fsp.readFile(file,'utf8'));}catch(error){if(error instanceof InstallError)throw error;failure('FIRST_LAUNCH','请先打开官方客户端一次：欢迎页点 Add API Key → Set up later，然后彻底退出客户端，再运行本安装工具；无需填写Key。');}
   if(value.name!=='dsh-profile-desktop'||!value.dsh||!Array.isArray(value.dsh.profile?.bundles)||!value.dsh.profile.bundles.includes('@deepseek-ai/dsh-base'))failure('PROFILE_FORMAT','客户端配置格式不匹配，安装已停止，原配置未修改。');return {root,directory,file,value};
 }
-async function atomicJSON(file,value){const temporary=file+'.academy-'+crypto.randomUUID()+'.tmp',handle=await fsp.open(temporary,'wx',0o600);try{await handle.writeFile(JSON.stringify(value,null,2)+'\n');await handle.sync();}finally{await handle.close();}try{await fsp.rename(temporary,file);}catch(error){await fsp.rm(temporary,{force:true});throw error;}}
+async function atomicJSON(file,value){const temporary=file+'.academy-'+crypto.randomUUID()+'.tmp';let handle;try{handle=await fsp.open(temporary,'wx',0o600);await handle.writeFile(JSON.stringify(value,null,2)+'\n');await handle.sync();await handle.close();handle=null;await fsp.rename(temporary,file);}finally{if(handle)await handle.close().catch(()=>{});await fsp.rm(temporary,{force:true}).catch(()=>{});}}
 async function backUpProfile(profile){
   const directory=path.join(profile.directory,'.academy-install-backups',new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomBytes(3).toString('hex'));await fsp.mkdir(directory,{recursive:true,mode:0o700});
   for(const name of ['package.json','pnpm-lock.yaml','pnpm-workspace.yaml','cordis.patch.yml']){const source=path.join(profile.directory,name);try{const stat=await fsp.lstat(source);if(!stat.isFile()||stat.isSymbolicLink())failure('PROFILE_PATH','客户端安装配置含非普通文件，原配置未修改。');await fsp.copyFile(source,path.join(directory,name));await fsp.chmod(path.join(directory,name),0o600);}catch(error){if(error.code!=='ENOENT')throw error;}}
   return directory;
+}
+async function hashFile(file){const hash=crypto.createHash('sha256');for await(const chunk of fs.createReadStream(file))hash.update(chunk);return hash.digest('hex');}
+async function ensureDirectory(directory){try{await fsp.mkdir(directory,{mode:0o700});}catch(error){if(error.code!=='EEXIST')throw error;}const stat=await fsp.lstat(directory);if(!stat.isDirectory()||stat.isSymbolicLink())failure('PROFILE_PATH','学院安装目录不是普通目录，原配置未修改。');}
+async function retainArchive(profile,kit){
+  const root=path.join(profile.directory,'.academy-packages');await ensureDirectory(root);const directory=path.join(root,kit.manifest.sha256);await ensureDirectory(directory);const target=path.join(directory,kit.manifest.pluginFile);
+  try{const stat=await fsp.lstat(target);if(!stat.isFile()||stat.isSymbolicLink()||await hashFile(target)!==kit.manifest.sha256)failure('ARCHIVE_CACHE','客户端内保留的学院安装包校验失败，原版本未替换。');return target;}catch(error){if(error.code!=='ENOENT')throw error;}
+  const temporary=path.join(directory,'.archive-'+crypto.randomUUID()+'.tmp');try{await fsp.copyFile(kit.archive,temporary,fs.constants.COPYFILE_EXCL);await fsp.chmod(temporary,0o600);if(await hashFile(temporary)!==kit.manifest.sha256)failure('CHECKSUM','复制后的离线包校验失败，原版本未替换。');await fsp.rename(temporary,target);}finally{await fsp.rm(temporary,{force:true});}return target;
+}
+async function prepareStage(backup,archive){
+  const home=path.join(backup,'stage-home'),directory=path.join(home,'profiles','desktop');await fsp.mkdir(directory,{recursive:true,mode:0o700});
+  await atomicJSON(path.join(directory,'package.json'),{name:'dsh-profile-desktop',private:true,dependencies:{[PACKAGE]:'file:'+archive},dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}});
+  await fsp.writeFile(path.join(directory,'pnpm-workspace.yaml'),'packages:\n  - .\nnodeLinker: hoisted\nautoInstallPeers: false\n',{mode:0o600});await fsp.writeFile(path.join(directory,'cordis.yml'),'[]\n',{mode:0o600});await fsp.writeFile(path.join(directory,'cordis.patch.yml'),'[]\n',{mode:0o600});return {home,directory,module:path.join(directory,'node_modules','@qicheng','dsh-academy')};
+}
+async function unchangedConfiguration(profile,backup){
+  for(const name of ['package.json','pnpm-lock.yaml','pnpm-workspace.yaml','cordis.patch.yml']){
+    let before=null,current=null;try{before=await fsp.readFile(path.join(backup,name));}catch(error){if(error.code!=='ENOENT')throw error;}try{current=await fsp.readFile(path.join(profile.directory,name));}catch(error){if(error.code!=='ENOENT')throw error;}
+    if(before===null?current!==null:current===null||!before.equals(current))failure('PROFILE_CHANGED','安装暂存期间客户端配置已有变化，学院尚未替换原版本。请停止其它插件操作后重试。');
+  }
+}
+async function promoteStage(profile,stage,archive,backup,manifest){
+  const descriptor=JSON.parse(await fsp.readFile(path.join(stage.module,'package.json'),'utf8')),sourceStat=await fsp.lstat(stage.module);if(!sourceStat.isDirectory()||sourceStat.isSymbolicLink()||descriptor.name!==PACKAGE||descriptor.version!==manifest.packageVersion||descriptor.engines?.dsh!==RUNTIME)failure('STAGED_PACKAGE','暂存的插件身份不匹配，原版本尚未替换。');
+  await unchangedConfiguration(profile,backup);
+  const modules=path.join(profile.directory,'node_modules'),scope=path.join(modules,'@qicheng'),target=path.join(scope,'dsh-academy'),previous=path.join(backup,'previous-academy-module'),rejected=path.join(backup,'uncommitted-academy-module');await ensureDirectory(modules);await ensureDirectory(scope);
+  const original=await fsp.readFile(path.join(backup,'package.json')),value=JSON.parse(original.toString('utf8'));value.dependencies={...value.dependencies,[PACKAGE]:'file:'+archive};if(!value.dsh.profile.bundles.includes(PACKAGE))value.dsh.profile.bundles.push(PACKAGE);
+  let movedPrevious=false,movedNew=false,committedManifest=false;
+  try{
+    try{await fsp.lstat(target);await fsp.rename(target,previous);movedPrevious=true;}catch(error){if(error.code!=='ENOENT')throw error;}
+    await fsp.rename(stage.module,target);movedNew=true;await atomicJSON(profile.file,value);committedManifest=true;
+    await atomicJSON(path.join(backup,'transaction-result.json'),{status:'committed',runtime:RUNTIME,packageVersion:manifest.packageVersion,sha256:manifest.sha256,previousModuleRetained:movedPrevious,lockFilesChanged:false});
+  }catch(error){
+    let restored=true;
+    try{if(committedManifest||!(await fsp.readFile(profile.file)).equals(original)){const temporary=profile.file+'.academy-restore-'+crypto.randomUUID()+'.tmp';await fsp.writeFile(temporary,original,{mode:0o600,flag:'wx'});await fsp.rename(temporary,profile.file);}}catch{restored=false;}
+    try{if(movedNew)await fsp.rename(target,rejected);if(movedPrevious)await fsp.rename(previous,target);}catch{restored=false;}
+    if(!restored)failure('RESTORE_REQUIRED','安装提交未完成，自动恢复也未完全成功。请不要启动客户端；原配置和原学院模块仍在 '+backup+'，请联系维护者恢复，勿清除学习文件。');
+    failure('COMMIT_RESTORED','安装提交未完成，已恢复原配置和原学院模块。备份在 '+backup+'；其它插件与锁文件没有替换，请联系维护者后重试。');
+  }
 }
 async function install(options={}){
   const execute=options.execute||run,env={...process.env,...options.env},platform=options.platform||process.platform,kit=await loadManifest(options.kitDirectory||__dirname),installation=options.installation||discoverInstallation({platform,home:options.userHome||os.homedir(),env,app:options.app});
@@ -73,10 +109,10 @@ async function install(options={}){
   try{held=await fsp.open(lock,'wx',0o600);await held.writeFile(String(process.pid));}catch(error){if(error.code==='EEXIST')failure('INSTALL_BUSY','另一项学院安装尚未结束。请等它完成；若上次被中断，请联系维护者核对安装锁，勿删除学习记录。');throw error;}
   let backup;
   try{
-    backup=await backUpProfile(profile);const storeDirectory=path.join(backup,'empty-package-store');await fsp.mkdir(storeDirectory,{mode:0o700});
-    const result=await execute(runtimeCommand(installation,['plugin','--profile','desktop','add','--offline','--ignore-scripts','--config.auto-install-peers=false','--registry=http://127.0.0.1:9','--store-dir='+storeDirectory,kit.archive]),{env:{...commandEnv,DSH_HOME:profile.root},timeoutMs:180000});
-    if(result.code!==0)failure('OFFLINE_INSTALL','离线依赖安装未完成，尚未自动启用学院插件。请保留完整ZIP并联系维护者；安装前配置备份在 '+backup+'。本工具不会联网补装或要求填写Key。');
-    const current=await profileInfo(profile.root);if(!current.value.dsh.profile.bundles.includes(PACKAGE)){current.value.dsh.profile.bundles.push(PACKAGE);await atomicJSON(current.file,current.value);}
+    backup=await backUpProfile(profile);const archive=await retainArchive(profile,kit),stage=await prepareStage(backup,archive),storeDirectory=path.join(backup,'empty-package-store');await fsp.mkdir(storeDirectory,{mode:0o700});
+    const result=await execute(runtimeCommand(installation,['plugin','--profile','desktop','add','--offline','--ignore-scripts','--config.auto-install-peers=false','--registry=http://127.0.0.1:9','--store-dir='+storeDirectory,archive]),{env:{...commandEnv,DSH_HOME:stage.home},timeoutMs:180000});
+    if(result.code!==0){const diagnostic=result.output?.match(/\bERR_(?:PNPM|DSH)_[A-Z0-9_]+\b/)?.[0]||'EXIT_'+String(result.code);await atomicJSON(path.join(backup,'transaction-result.json'),{status:'stage-failed',diagnostic,originalConfigurationUntouched:true});failure('OFFLINE_INSTALL','离线依赖暂存失败（'+diagnostic+'），原配置和原学院模块未替换。请保留完整ZIP并联系维护者；备份在 '+backup+'。本工具不会联网补装或要求填写Key。');}
+    await promoteStage(profile,stage,archive,backup,kit.manifest);
     return {runtime:RUNTIME,packageVersion:kit.manifest.packageVersion,backupDirectory:backup,profileDirectory:profile.directory,enabled:true,message:'学院插件已离线安装并启用。请重新打开 DeepSeek Harness；欢迎页可点 Add API Key → Set up later。回学院网页点“连接本机客户端”，无需在客户端再次填写Key。'};
   }finally{await held.close();await fsp.rm(lock,{force:true});}
 }
