@@ -38,7 +38,7 @@ flowchart LR
 
 ## 明确保留的边界
 
-正式 HTTPS 域名首次本地网络授权尚未实测。本轮准备了只读HTTPS测试页，官方 Cloudflare Quick Tunnel 两次供应端返回429，没有得到测试地址；未暴露本机接口、未更换来源绕过限制，临时服务已关闭。真实HTTP跨来源、无Cookie鉴权已测；Node模拟Origin与DOM中的拒绝fixture不等价浏览器LNA许可。
+正式站部署后，已在真实Mac Chrome中从 `https://learn.weavcloud.com/` 点击连接。Chrome出现访问本机应用和服务的许可提示，允许后重试连接成功，取回同一会话的4份实际文件、第二次归档及Markdown，并完成网页缓存。此项是实际HTTPS浏览器与客户端连接，不是Node模拟Origin。此前临时HTTPS入口曾被供应端429阻断；没有用那次失败充作验证。其他浏览器及网络环境仍按其本地访问权限规则处理。
 
 官方无Key冷启动仍可能显示欢迎页，需要 `Add API Key` → `Set up later`。免欢迎页的源码适配与签名客户端发布是独立工作。本轮没有改签名、关闭系统保护或声称该缺口已经消失。
 
