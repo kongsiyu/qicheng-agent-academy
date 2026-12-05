@@ -1,4 +1,4 @@
-# 本机实战与离线插件 0.2.0（安装修订2）
+# 本机实战与离线插件 0.2.0（安装修订3）
 
 首发验收平台为 macOS Apple Silicon，匹配官方 DeepSeek Harness `0.2.2-rc.5`。Web 继续静态发布，课程目标、会话授权与成果通过客户端内置本机接口传递，不部署线上任务服务。
 
@@ -12,16 +12,18 @@
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `qicheng-harness-academy-0.2.0-dsh-0.2.2-rc.5-offline-r2.zip` | 4,371,015 字节 | `4fb5c7d7a2a2f6439ba346da0962c57e731e17a4fcb1d9a499b4d826852283af` |
+| `qicheng-harness-academy-0.2.0-dsh-0.2.2-rc.5-offline-r3.zip` | 4,375,096 字节 | `71358d01c0e0ad8b86b8a88fc694251d7c4fa13c88141b71fc9b2095958d8bc6` |
 | `qicheng-dsh-academy-0.2.0-dsh-0.2.2-rc.5-offline-753a6554c2ef.tgz` | 4,343,795 字节 | `753a6554c2efff9ad633dc3d62c653d6a770ba9714c903421ca95de69a1ef21d` |
 
 ZIP包含双击入口、安装器、中文说明、插件、清单和校验和。插件保留所用第三方包的版本、LICENSE/NOTICE及构建清单；共享 Host 服务由官方客户端提供，不复制第二套服务注册表。包中无操作系统原生代码，只有可移植 JavaScript/wasm；这不代表Windows或Intel Mac已经过实机验收。
 
 ## 发布链路
 
-固定版本制品发布到仓库 `harness-academy-v0.2.0-r2` Release，作为公开归档。Pages流程根据源清单取回同一ZIP，核对大小与SHA-256后放入官网 `/downloads/`。学员下载官网文件时无需访问 GitHub 或 npm。ZIP不进入源码仓库；网页发布只包含前端、公开资源和已校验的离线包，排除运行状态及开发目录。
+固定版本制品发布到仓库 `harness-academy-v0.2.0-r3` Release，作为公开归档。Pages流程根据源清单取回同一ZIP，核对大小与SHA-256后放入官网 `/downloads/`。学员下载官网文件时无需访问 GitHub 或 npm。ZIP不进入源码仓库；网页发布只包含前端、公开资源和已校验的离线包，排除运行状态及开发目录。
 
 安装修订2修复用户在Windows遇到的启动脚本命令截断与中文乱码：原入口是含UTF-8中文的LF文件，新入口为无BOM的纯ASCII、每行CRLF，不修改控制台代码页。Git与可复用打包工具共同检查源文件及最终ZIP字节，避免再次交付错误格式。离线插件本体仍为已验证的753a包；此次只修改安装入口、说明和打包检查。新ZIP使用独立的`-r2.zip`路径，旧包缓存不会覆盖新下载。
+
+安装修订3增加Windows自定义目录发现：默认位置未找到时，读取官方安装记录的精确应用条目，使用其中的实际安装目录或图标路径；仍未找到则显示系统文件选择窗口。选择或取消前不改客户端配置，不执行卸载命令，不要求移动或重装Harness。入口继续保持纯ASCII和CRLF，系统PowerShell只执行可见的内联发现逻辑，不更改执行策略、不下载依赖。
 
 修订2的Windows原生CMD检查已在 [Windows runner](https://github.com/kongsiyu/qicheng-agent-academy/actions/runs/47543465531) 实际通过：包含中文、空格和特殊字符的路径正确传入占位程序，环境变量传递正确，程序的17退出码原样返回；找不到客户端时返回英文帮助和失败状态。此项验证启动器，不代表Windows完整Harness安装及课程已验收。
 

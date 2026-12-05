@@ -7,7 +7,9 @@ on:
       - '.gitattributes'
       - '.github/workflows/windows-launcher.yml'
       - 'harness/distribution/**'
+      - 'scripts/build-windows-launcher.cjs'
       - 'tests/harness-distribution.test.cjs'
+      - 'tests/harness-distribution-windows.test.cjs'
   workflow_dispatch:
 
 permissions:
@@ -23,3 +25,5 @@ jobs:
           node-version: '24.22.3'
       - name: Run native CMD launcher checks
         run: node --test --test-name-pattern="^(Windows|actual Windows cmd)" tests/harness-distribution.test.cjs
+      - name: Run native custom-directory discovery checks
+        run: node --test tests/harness-distribution-windows.test.cjs
