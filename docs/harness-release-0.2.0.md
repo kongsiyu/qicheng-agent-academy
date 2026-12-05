@@ -25,6 +25,8 @@ ZIP包含双击入口、安装器、中文说明、插件、清单和校验和�
 
 安装修订3增加Windows自定义目录发现：默认位置未找到时，读取官方安装记录的精确应用条目，使用其中的实际安装目录或图标路径；仍未找到则显示系统文件选择窗口。选择或取消前不改客户端配置，不执行卸载命令，不要求移动或重装Harness。入口继续保持纯ASCII和CRLF，系统PowerShell只执行可见的内联发现逻辑，不更改执行策略、不下载依赖。
 
+修订3的 [Windows原生检查](https://github.com/kongsiyu/qicheng-agent-academy/actions/runs/47547815718) 已通过：实际CMD/系统PowerShell读取隔离注册表中的非默认目录、含引号和逗号的DisplayIcon、卸载器目录以及App Paths，32/64视图均可读；路径中的中文/空格/特殊字符保持原样。文件选择测试仅替换对话框构造来检查选择结果与取消，不能称为真实用户鼠标选择或完整Harness安装验收。
+
 修订2的Windows原生CMD检查已在 [Windows runner](https://github.com/kongsiyu/qicheng-agent-academy/actions/runs/47543465531) 实际通过：包含中文、空格和特殊字符的路径正确传入占位程序，环境变量传递正确，程序的17退出码原样返回；找不到客户端时返回英文帮助和失败状态。此项验证启动器，不代表Windows完整Harness安装及课程已验收。
 
 `downloads/manifest.json`、`SHA256SUMS`和实际ZIP须一致，下载页才显示入口。service worker不缓存下载清单、校验文件或ZIP，避免旧版本混用。来源、文件缺失或摘要错误会中止发布。
