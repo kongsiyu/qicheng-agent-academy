@@ -1,10 +1,10 @@
-# 本机实战与离线插件 0.2.0（安装修订1）
+# 本机实战与离线插件 0.2.0（安装修订2）
 
 首发验收平台为 macOS Apple Silicon，匹配官方 DeepSeek Harness `0.2.2-rc.5`。Web 继续静态发布，课程目标、会话授权与成果通过客户端内置本机接口传递，不部署线上任务服务。
 
 ## 学员入口
 
-官网 [安装本机实战](https://learn.weavcloud.com/downloads/) 提供官方客户端入口、版本匹配说明和学院离线包。安装官方客户端后先打开一次，选择 `Add API Key → Set up later` 进入主界面，再从菜单彻底退出。解压学院 ZIP，打开 `Install.command`，工具自动安装并启用插件，使用客户端自带运行时，无需另装 Node、pnpm 或填写第二份 Key。
+官网 [安装本机实战](https://learn.weavcloud.com/downloads/) 提供官方客户端入口、版本匹配说明和学院离线包。安装官方客户端后先打开一次，选择 `Add API Key → Set up later` 进入主界面，再从菜单彻底退出。解压学院 ZIP，Mac打开 `Install.command`，Windows试装运行 `Install.cmd`；工具自动安装并启用插件，使用客户端自带运行时，无需另装 Node、pnpm 或填写第二份 Key。
 
 安装阶段强制离线，不到 npm 或 GitHub 补依赖，不修改系统安全设置，也不替换官方客户端。浏览器操作使用已安装的 Chrome、Edge 或 Chromium；没有支持浏览器时明确提示尚未准备好。离线安装包不含模型，模型请求仍走学员在 Web 配置的服务。
 
@@ -12,14 +12,16 @@
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `qicheng-harness-academy-0.2.0-dsh-0.2.2-rc.5-offline.zip` | 4,350,547 字节 | `4c80051deca6306412c0fc501feb3f2b39b4eb34230eb71e3fecb4cd896badf3` |
+| `qicheng-harness-academy-0.2.0-dsh-0.2.2-rc.5-offline-r2.zip` | 4,371,015 字节 | `4fb5c7d7a2a2f6439ba346da0962c57e731e17a4fcb1d9a499b4d826852283af` |
 | `qicheng-dsh-academy-0.2.0-dsh-0.2.2-rc.5-offline-753a6554c2ef.tgz` | 4,343,795 字节 | `753a6554c2efff9ad633dc3d62c653d6a770ba9714c903421ca95de69a1ef21d` |
 
 ZIP包含双击入口、安装器、中文说明、插件、清单和校验和。插件保留所用第三方包的版本、LICENSE/NOTICE及构建清单；共享 Host 服务由官方客户端提供，不复制第二套服务注册表。包中无操作系统原生代码，只有可移植 JavaScript/wasm；这不代表Windows或Intel Mac已经过实机验收。
 
 ## 发布链路
 
-固定版本制品发布到仓库 `harness-academy-v0.2.0-r1` Release，作为公开归档。Pages流程根据源清单取回同一ZIP，核对大小与SHA-256后放入官网 `/downloads/`。学员下载官网文件时无需访问 GitHub 或 npm。ZIP不进入源码仓库；网页发布只包含前端、公开资源和已校验的离线包，排除运行状态及开发目录。
+固定版本制品发布到仓库 `harness-academy-v0.2.0-r2` Release，作为公开归档。Pages流程根据源清单取回同一ZIP，核对大小与SHA-256后放入官网 `/downloads/`。学员下载官网文件时无需访问 GitHub 或 npm。ZIP不进入源码仓库；网页发布只包含前端、公开资源和已校验的离线包，排除运行状态及开发目录。
+
+安装修订2修复用户在Windows遇到的启动脚本命令截断与中文乱码：原入口是含UTF-8中文的LF文件，新入口为无BOM的纯ASCII、每行CRLF，不修改控制台代码页。Git与可复用打包工具共同检查源文件及最终ZIP字节，避免再次交付错误格式。离线插件本体仍为已验证的753a包；此次只修改安装入口、说明和打包检查。新ZIP使用独立的`-r2.zip`路径，旧包缓存不会覆盖新下载。
 
 `downloads/manifest.json`、`SHA256SUMS`和实际ZIP须一致，下载页才显示入口。service worker不缓存下载清单、校验文件或ZIP，避免旧版本混用。来源、文件缺失或摘要错误会中止发布。
 

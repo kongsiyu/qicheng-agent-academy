@@ -1,0 +1,25 @@
+name: Verify Windows installation launcher
+
+on:
+  push:
+    branches: [main, 'codex/**']
+    paths:
+      - '.gitattributes'
+      - '.github/workflows/windows-launcher.yml'
+      - 'harness/distribution/**'
+      - 'tests/harness-distribution.test.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-cmd:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Run native CMD launcher checks
+        run: node --test --test-name-pattern="^(Windows|actual Windows cmd)" tests/harness-distribution.test.cjs

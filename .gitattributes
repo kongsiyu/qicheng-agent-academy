@@ -1,0 +1,2 @@
+# Windows CMD parses this ASCII bootstrap with native CRLF line endings.
+/harness/distribution/Install.cmd text eol=crlf
