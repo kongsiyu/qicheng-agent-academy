@@ -23,6 +23,8 @@ ZIP包含双击入口、安装器、中文说明、插件、清单和校验和�
 
 安装修订2修复用户在Windows遇到的启动脚本命令截断与中文乱码：原入口是含UTF-8中文的LF文件，新入口为无BOM的纯ASCII、每行CRLF，不修改控制台代码页。Git与可复用打包工具共同检查源文件及最终ZIP字节，避免再次交付错误格式。离线插件本体仍为已验证的753a包；此次只修改安装入口、说明和打包检查。新ZIP使用独立的`-r2.zip`路径，旧包缓存不会覆盖新下载。
 
+修订2的Windows原生CMD检查已在 [Windows runner](https://github.com/kongsiyu/qicheng-agent-academy/actions/runs/47543465531) 实际通过：包含中文、空格和特殊字符的路径正确传入占位程序，环境变量传递正确，程序的17退出码原样返回；找不到客户端时返回英文帮助和失败状态。此项验证启动器，不代表Windows完整Harness安装及课程已验收。
+
 `downloads/manifest.json`、`SHA256SUMS`和实际ZIP须一致，下载页才显示入口。service worker不缓存下载清单、校验文件或ZIP，避免旧版本混用。来源、文件缺失或摘要错误会中止发布。
 
 ## 验证
