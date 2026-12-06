@@ -1,4 +1,4 @@
-name: Verify Windows installation launcher
+name: Verify Windows launcher and local bridge
 
 on:
   push:
@@ -10,6 +10,11 @@ on:
       - 'scripts/build-windows-launcher.cjs'
       - 'tests/harness-distribution.test.cjs'
       - 'tests/harness-distribution-windows.test.cjs'
+      - 'tests/harness-plugin-local.test.mjs'
+      - 'harness/plugin/core/**'
+      - 'harness/server/**'
+      - 'harness-crypto.js'
+      - 'harness-course.js'
   workflow_dispatch:
 
 permissions:
@@ -28,3 +33,5 @@ jobs:
         run: node --test --test-name-pattern="^(Windows|actual Windows cmd)" tests/harness-distribution.test.cjs
       - name: Run native custom-directory discovery checks
         run: node --test tests/harness-distribution-windows.test.cjs
+      - name: Verify native loopback startup, persisted restart and archived bytes
+        run: node --test tests/harness-plugin-local.test.mjs
