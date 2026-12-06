@@ -10,6 +10,7 @@ on:
       - 'scripts/build-windows-launcher.cjs'
       - 'tests/harness-distribution.test.cjs'
       - 'tests/harness-distribution-windows.test.cjs'
+      - 'tests/harness-distribution-upgrade.test.cjs'
       - 'tests/harness-windows-encoding.test.cjs'
       - 'tests/harness-plugin-local.test.mjs'
       - 'harness/plugin/core/**'
@@ -36,5 +37,7 @@ jobs:
         run: node --test tests/harness-distribution-windows.test.cjs
       - name: Verify Chinese output in Windows PowerShell 5.1 with GBK
         run: node --test tests/harness-windows-encoding.test.cjs
+      - name: Verify native upgrade, reinstall and rollback file transactions
+        run: node --test tests/harness-distribution-upgrade.test.cjs
       - name: Verify native loopback startup, persisted restart and archived bytes
         run: node --test tests/harness-plugin-local.test.mjs
