@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import syncFS from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -12,6 +13,7 @@ import {DeviceState} from '../harness/plugin/core/state.mjs';
 import Crypto from '../harness-crypto.js';
 import Courses from '../harness-course.js';
 const require=createRequire(import.meta.url),{createServer}=require('../harness/server/index.cjs');
+const {createStore}=require('../harness/server/store.cjs');
 const origin='https://learn.weavcloud.com';
 const options=root=>({stateRoot:root,port:0,origins:[origin],cryptoAPI:Crypto,getCourse:Courses.getCourse,listCourses:Courses.listCourses,createServer});
 
@@ -69,4 +71,16 @@ test('device state rejects a symbolic directory on every supported platform',asy
 
 test('device state still rejects group-readable identity files on POSIX',{skip:process.platform==='win32'},async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'academy-state-permissions-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));await new DeviceState(root).load(Crypto);const file=path.join(root,'device.json'),before=await fs.readFile(file,'utf8');await fs.chmod(file,0o644);await assert.rejects(new DeviceState(root).load(Crypto),/0600/);assert.equal(await fs.readFile(file,'utf8'),before);
+});
+
+test('private archive uses native canonical paths and rejects linked archive directories',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'academy-archive-native-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const input=path.join(root,'MixedCaseStore'),store=createStore(input),bytes=Buffer.from('actual native archive bytes');
+  const archived=await store.archive(randomUUID(),[{path:'project/index.html',mime:'text/html',sha256:createHash('sha256').update(bytes).digest('hex'),bytes}]);
+  assert.equal(store.directory,await fs.realpath(input),'store root and archive reads must use the same native path canonicalization');
+  assert.deepEqual(await store.bytes(archived.entries[0].storage),bytes);
+  if(process.platform==='win32')t.diagnostic('Windows legacy/native root spelling equal: '+(syncFS.realpathSync(input)===await fs.realpath(input)));
+  const outside=path.join(root,'outside');await fs.mkdir(outside);await fs.writeFile(path.join(outside,'artifact'),bytes);
+  await fs.symlink(outside,path.join(store.directory,'results','linked'),process.platform==='win32'?'junction':'dir');
+  await assert.rejects(store.bytes(path.join('results','linked','artifact')),/路径无效/,'canonicalization must not permit reading through an archive junction or symbolic link');
 });
