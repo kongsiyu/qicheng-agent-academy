@@ -1,6 +1,6 @@
 {
   "name": "@qicheng/dsh-academy",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "启程学院：会话隔离的实战带教、设备配对与作品自动同步",
   "type": "module",
   "license": "MIT",

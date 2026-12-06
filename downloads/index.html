@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="../themes.css">
   <link rel="stylesheet" href="../harness.css">
-  <script defer src="./install.js?v=harness-installer-r3-20261206"></script>
+  <script defer src="./install.js?v=harness-plugin-021-20261206"></script>
 </head>
 <body class="harness-download-body">
   <main class="harness-download-page" data-harness-download-page>
@@ -24,7 +24,7 @@
       <h1>准备好客户端，<br>接着你的目标做作品。</h1>
       <p>安装两项工具，再回课程开始。模型继续使用网页已有配置，无需在客户端再填Key。</p>
       <div class="harness-download-platform"><span class="badge neutral">已实机验证</span><span>Mac · Apple Silicon（M系列芯片）</span></div>
-      <p class="field-hint">首发推荐此平台。Windows与Intel Mac尚未完成实机验证，暂不列为推荐安装方式。</p>
+      <p class="field-hint">推荐Mac Apple Silicon。Windows安装入口、本机连接重启和成果下载已通过原生回归，正式客户端界面和课程全流程仍待实机验收；Intel Mac尚未完成实机验证。</p>
     </section>
     <section class="harness-install-steps" aria-label="首次安装">
       <article class="surface-card harness-install-step">
@@ -43,7 +43,8 @@
         <div>
           <h2>安装并启用学院插件</h2>
           <p>先从菜单<strong>退出Harness</strong>。从本站下载并解压学院离线安装包，Mac打开其中的 <strong>Install.command</strong>；Windows试装请运行 <strong>Install.cmd</strong>。安装工具会安装并启用学院插件，提示成功后重新打开Harness。</p>
-          <p class="field-hint">安装修订3会查找Windows安装记录中的自定义目录；未找到时可选择 DeepSeek Harness.exe，无需重装或移动客户端。请下载新包并重新解压到新文件夹；Windows完整安装与课程执行仍待实机验收。</p>
+          <p class="field-hint">学院插件0.2.1包含Windows本机连接修复，并保留自定义安装目录查找；未找到时可选择 DeepSeek Harness.exe，无需重装或移动客户端。</p>
+          <details class="harness-install-help"><summary>已经安装过，如何升级？</summary><p>完全退出Harness（Windows也请退出托盘），下载新包并解压到新文件夹，运行对应安装入口。保留原来的客户端配置与学院数据目录，不用删除设备身份、学习记录或作品。重新打开后，在<strong>设置 → 启程学院</strong>确认学院连接已启动，再回课程连接。</p></details>
           <div data-harness-release-download aria-live="polite"><span class="button secondary" aria-disabled="true">正在核对学院安装包…</span></div>
           <p class="harness-download-status" data-harness-download-status role="status">正在读取发布信息。</p>
           <dl class="harness-release-facts" data-harness-release-facts hidden></dl>

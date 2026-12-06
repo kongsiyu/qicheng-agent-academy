@@ -10,7 +10,7 @@
 
 客户端实战试点（2026-12-05）：新增“把个人网站交付给真实访客”，通过客户端内置本机接口连接原 Web 与 DeepSeek Harness，无需线上协调服务或手工配对。使用 Web 既有模型配置的会话授权，支持课程续做、真实文件回传和浏览器离线成果缓存。兼容范围、启动限制及验证边界见 [客户端实战说明](harness/README.md)。
 
-离线插件0.2.0：官网 [下载与安装](https://learn.weavcloud.com/downloads/) 提供匹配官方Harness 0.2.2-rc.5的完整安装包，安装时无需连接npm补依赖。首发验收范围为Mac Apple Silicon；包内附中文双击安装入口、版本校验和第三方许可证。构建与验收见 [发布记录](docs/harness-release-0.2.0.md)。
+离线插件0.2.1：官网 [下载与安装](https://learn.weavcloud.com/downloads/) 提供匹配官方Harness 0.2.2-rc.5的完整安装包，安装时无需连接npm补依赖。首发验收范围为Mac Apple Silicon；包内附中文双击安装入口、版本校验和第三方许可证。构建与验收见 [发布记录](docs/harness-release-0.2.1.md)。Windows连接修复保留原身份、实战和成果；原生Windows已验证启动、重启与成果下载，完整桌面课程流程仍待实机验收。
 
 ## 开始使用
 

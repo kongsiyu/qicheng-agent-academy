@@ -1,4 +1,4 @@
-# 启程学院 DSH bundle（0.2.0 离线发布）
+# 启程学院 DSH bundle（0.2.1 离线发布）
 
 本包安装到真实 DeepSeek Harness 的 profile。它不是 SDK 客户端，也不另造 Agent
 循环。模型、工具和会话由匹配版本的官方 DSH 执行；公开的 PiAiAdapter 负责
@@ -8,8 +8,19 @@
 
 发布版本固定为官方 `0.2.2-rc.5`，学员优先使用下载页的离线 ZIP，解压后运行对应
 系统的安装入口。安装器只调用已安装客户端的官方 CLI，并启用学院 bundle，不修改
-应用签名或写入全局模型 Key。目前完整实际验证仅覆盖 macOS ARM；Windows/Linux
-不标记为已验证。需要已安装受支持的 Chrome、Edge 或 Chromium；包内不含浏览器。
+应用签名或写入全局模型 Key。目前完整实际验证仅覆盖 macOS ARM。Windows安装入口、
+自定义目录发现、本机服务首次启动／重启和成果下载均已通过原生Windows回归，
+不代表正式客户端GUI或课程全流程验收。Windows/Linux不标记为完整已验证平台。
+需要已安装受支持的 Chrome、Edge 或 Chromium；包内不含浏览器。
+
+从旧版升级：彻底退出Harness，解压0.2.1新包到新目录，运行对应安装入口后重新打开。
+不要删除旧profile、学院设备身份、实战映射或作品；升级只替换学院模块及必要配置。
+在客户端“设置 → 启程学院”确认连接已启动，再从原Web站点连接与续做。
+
+原生Windows已复现旧版问题：Node将设备状态文件权限报告为0666，重启时被误当作
+不符合POSIX 0600要求而拒绝载入，因此8830端口未启动。0.2.1将该权限校验限定到
+支持POSIX权限的系统，Windows沿用用户目录权限；符号链接与非普通文件仍拒绝。
+归档根目录同时改用原生路径解析，与成果读取保持一致，兼容Windows短目录名与大小写。
 
 维护者在仓库用 `scripts/build-offline.mjs` 构建依赖齐全的离线 tgz：
 
@@ -65,8 +76,9 @@ loopback是否获浏览器允许，仍需实际浏览器验证，Node HTTP检查
 
 ## 凭据和自动归档
 
-设备 RSA3072 私钥、设备 token 与 run/session 映射保存在独立 0700 目录、0600
-文件；上游模型配置仅在 Host 内存中。它不进入普通 Models/Credentials、提示词、
+设备 RSA3072 私钥、设备 token 与 run/session 映射保存在独立目录：POSIX系统要求
+0700目录、0600文件，Windows沿用当前用户目录权限。上游模型配置仅在 Host 内存中。
+它不进入普通 Models/Credentials、提示词、
 日志或作品。共享 provider ID 可能在列表中可见；未授权会话、未知 purpose、其它
 模型及缺少本课真实 instruction/hash 的请求仍会被实际拒绝。
 
