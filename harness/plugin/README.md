@@ -186,3 +186,6 @@ Stock Desktop 无全局 Key 时仍需在 Welcome 点 Add API Key → Set up late
 不必再填第二份模型 Key。发布包不包含源码欢迎页补丁，不宣称免点击或浏览器
 deep-link 已验证。模型速度、
 费用及用户真实交付效果也不从协议或合成模型测试推断。
+# 闲鱼实战开发候选
+
+0.4.0新增`xianyu-idle-listing`与`qicheng-academy-visible`组合。仅此课启动官方隔离可见浏览器，让本人扫码后在同一活跃会话继续AI上传、填写和刊登；不导入原浏览器cookies，重启可能需重新登录。原三课继续使用原无界面组合和原课程定义。Web模型授权仍锁定本run/session/指令；换组合不能借用其它会话Key。模拟商品不会发到真实闲鱼，运行证据范围见`docs/harness-xianyu-listing.md`。当前候选未上线。

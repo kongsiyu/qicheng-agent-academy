@@ -20,7 +20,7 @@ test('the rental course adds a separate identity while preserving both published
   };
   for(const [id,digest]of Object.entries(prior))assert.equal(sha(JSON.stringify(Courses.getCourse(id))),digest,id+' must keep its complete versioned contract');
   assert.ok(rental);assert.equal(rental.version,'2026-12-07.5');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);
-  assert.deepEqual(Courses.listCourses().map(item=>item.id),[...Object.keys(prior),rental.id]);
+  assert.deepEqual(Courses.listCourses().slice(0,3).map(item=>item.id),[...Object.keys(prior),rental.id]);
   assert.deepEqual(rental.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(rental.modelPurposes,['conversation','compaction']);
   assert.throws(()=>{rental.checkpoints[0].evidence='already passed';},TypeError);assert.throws(()=>{rental.inputPolicy.textExtensions.push('.pdf');},TypeError);
   const all=Courses.listCourses();all.splice(0,all.length);assert.equal(Courses.getCourse(rental.id),rental);assert.equal(Courses.getCourse('rental'),null);

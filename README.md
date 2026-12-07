@@ -18,6 +18,8 @@
 
 ## 开始使用
 
+开发候选0.4.0新增“把闲置物品发布到闲鱼”：真实照片与定价图文、本人扫码后同窗口AI上传刊登、发布结果回查。当前已用虚构iPhone样例做本地模拟，尚未真实闲鱼刊登或上线；旧三课定义不变。见[闲鱼实战说明](docs/harness-xianyu-listing.md)。
+
 正式站通过 GitHub Pages Actions 发布：推送`main`后运行课程与应用检查，从版本Release取回离线安装包并校验SHA-256，再部署前端与公开资源。`harness/server`、运行状态、开发目录和验证素材不进入网站制品。详见 [发布记录](docs/harness-release-0.3.0.md)。
 
 Windows 下双击同目录的 `开始使用.cmd`，或在本目录运行：
