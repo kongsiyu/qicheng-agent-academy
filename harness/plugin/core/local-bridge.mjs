@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {DeviceState} from './state.mjs';
 
-export const DEFAULT_WEB_ORIGINS=Object.freeze(['https://learn.weavcloud.com','http://127.0.0.1:8800','http://127.0.0.1:8765','http://127.0.0.1:8769','http://127.0.0.1:8820','http://localhost:8800','http://localhost:8765','http://localhost:8769','http://localhost:8820']);
+export const DEFAULT_WEB_ORIGINS=Object.freeze(['https://learn.weavcloud.com','http://127.0.0.1:8800','http://127.0.0.1:8765','http://127.0.0.1:8769','http://127.0.0.1:8820','http://127.0.0.1:8840','http://localhost:8800','http://localhost:8765','http://localhost:8769','http://localhost:8820','http://localhost:8840']);
 export function exactOrigins(values){
   if(!Array.isArray(values)||!values.length||values.length>32)throw Error('请配置明确的学院网页来源。');
   return [...new Set(values.map(value=>{let url;try{url=new URL(value);}catch{throw Error('学院网页来源无效。');}if(!['http:','https:'].includes(url.protocol)||url.origin!==value||url.username||url.password||value.includes('*'))throw Error('学院网页来源须是精确Origin，不能使用通配符。');return value;}))];

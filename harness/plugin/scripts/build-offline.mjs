@@ -13,7 +13,9 @@ for(const key of ['output','deps-root','build-tools'])if(!path.isAbsolute(option
 const source=path.resolve(import.meta.dirname,'..'),destination=options.output,deps=await fs.realpath(options['deps-root']);
 const esbuild=await import(pathToFileURL(path.join(options['build-tools'],'esbuild/lib/main.js')));
 if(esbuild.version!=='0.27.3')throw Error('Audited build tool must be esbuild 0.27.3');
-const runtime='0.2.2-rc.5',version='0.2.0',stage=await fs.mkdtemp(path.join(os.tmpdir(),'qicheng-offline-'));
+const sourceManifest=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));
+const runtime='0.2.2-rc.5',version=sourceManifest.version,stage=await fs.mkdtemp(path.join(os.tmpdir(),'qicheng-offline-'));
+if(!/^\d+\.\d+\.\d+$/.test(version)||sourceManifest.engines.dsh!==runtime)throw Error('Offline release needs a stable package version and the audited rc.5 Host');
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const privateDsh=new Set(['@deepseek-ai/dsh-browser-use','@deepseek-ai/dsh-experimental-browser-use-playwright-mcp','@deepseek-ai/dsh-experimental-browser-use-runtime']);
 const sourceHashes={},packages=new Map(),externals=new Set(),relocations=[];

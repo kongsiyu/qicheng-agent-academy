@@ -11,13 +11,13 @@ function serverURL(raw){const u=new URL(raw);if(u.username||u.password||u.search
 const wait=(ms,signal)=>new Promise(resolve=>{const timer=setTimeout(done,ms);function done(){clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();}signal?.addEventListener('abort',done,{once:true});if(signal?.aborted)done();});
 
 export class AcademyCoordinator {
-  #crypto;#getCourse;#fetch;#launch;#stop;#readEvents;#held=new Map();#busy=false;#controller;#changed;#error='';#state;#now;
-  constructor({baseURL,stateDirectory,stateStore,workspaceRoot,cryptoAPI,getCourse,launchSession,stopSession=async()=>{},readSessionEvents=async()=>[],onChange=()=>{},fetchImpl=fetch,clock=Date.now,targetRuntime='0.2.3-alpha.3'}){
-    if(!['0.2.3-alpha.3','0.2.2-rc.5'].includes(targetRuntime))throw Error('未验证的Harness运行版本。');this.targetRuntime=targetRuntime;this.baseURL=serverURL(baseURL);this.workspaceRoot=path.resolve(workspaceRoot);this.#state=stateStore||new DeviceState(stateDirectory);this.#crypto=cryptoAPI;this.#getCourse=getCourse;this.#fetch=fetchImpl;this.#launch=launchSession;this.#stop=stopSession;this.#readEvents=readSessionEvents;this.#changed=onChange;this.#now=clock;this.vault=new RunVault(clock);
+  #crypto;#getCourse;#fetch;#launch;#stop;#readEvents;#held=new Map();#taskErrors=new Map();#busy=false;#controller;#changed;#error='';#state;#now;
+  constructor({baseURL,stateDirectory,stateStore,workspaceRoot,cryptoAPI,getCourse,launchSession,stopSession=async()=>{},readSessionEvents=async()=>[],onChange=()=>{},fetchImpl=fetch,clock=Date.now,targetRuntime='0.2.2-rc.5',packageVersion='0.3.0'}){
+    if(!['0.2.3-alpha.3','0.2.2-rc.5'].includes(targetRuntime))throw Error('未验证的Harness运行版本。');this.targetRuntime=targetRuntime;this.packageVersion=packageVersion;this.baseURL=serverURL(baseURL);this.workspaceRoot=path.resolve(workspaceRoot);this.#state=stateStore||new DeviceState(stateDirectory);this.#crypto=cryptoAPI;this.#getCourse=getCourse;this.#fetch=fetchImpl;this.#launch=launchSession;this.#stop=stopSession;this.#readEvents=readSessionEvents;this.#changed=onChange;this.#now=clock;this.vault=new RunVault(clock);
   }
   async initialize(){await this.#state.load(this.#crypto);if(this.#state.serverURL())this.baseURL=serverURL(this.#state.serverURL());await fs.mkdir(this.workspaceRoot,{recursive:true,mode:0o700});if((await fs.lstat(this.workspaceRoot)).isSymbolicLink())throw Error('实战根目录不能是符号链接。');return this;}
-  publicState(){return {protocol:'qicheng-harness/1',baseURL:this.baseURL,device:this.#state.publicIdentity(),paired:!!this.#state.credential(),error:this.#error,runs:[...this.#held.values()].map(v=>({id:v.run.id,courseId:v.course.id,courseVersion:v.course.version,title:v.course.title,sessionId:v.mapping.sessionId,status:v.status,ready:this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true,navigationId:v.navigationId}))};}
-  readiness(){return {ready:[...this.#held.values()].some(v=>this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true&&!terminal.has(v.status)),version:'0.1.0',runtime:this.targetRuntime};}
+  publicState(){return {protocol:'qicheng-harness/1',baseURL:this.baseURL,device:this.#state.publicIdentity(),paired:!!this.#state.credential(),error:this.#error,taskErrors:[...this.#taskErrors].map(([runId,message])=>({runId,message})),runs:[...this.#held.values()].map(v=>({id:v.run.id,courseId:v.course.id,courseVersion:v.course.version,title:v.course.title,sessionId:v.mapping.sessionId,status:v.status,ready:this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true,navigationId:v.navigationId}))};}
+  readiness(){return {ready:[...this.#held.values()].some(v=>this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true&&!terminal.has(v.status)),version:this.packageVersion,runtime:this.targetRuntime};}
   async pair(code,name='我的学院客户端',address){
     if(typeof code!=='string'||!code.trim()||code.length>100||typeof name!=='string'||name.length>100)throw Error('请输入Web显示的有效配对码。');
     const previous=this.baseURL,next=address?serverURL(address):previous;if(this.#state.credential()&&next!==previous)throw Error('这台客户端已绑定其它服务，请先在原Web解除配对。');this.baseURL=next;
@@ -47,7 +47,7 @@ export class AcademyCoordinator {
     if(this.vault.knownSecrets().some(key=>(h.run.goal||'').includes(key)||(materials||[]).some(m=>typeof m.content==='string'&&m.content.includes(key))))throw Error('任务资料包含本次模型凭据，已停止写入与发送。');
     const root=path.join(this.workspaceRoot,h.run.id);await fs.mkdir(root,{mode:0o700}).catch(e=>{if(e.code!=='EEXIST')throw e;});if((await fs.lstat(root)).isSymbolicLink())throw Error('实战目录不能是符号链接。');h.directory=await fs.realpath(root);
     for(const d of ['project','outputs','evidence','materials']){const dir=path.join(h.directory,d);try{await fs.mkdir(dir,{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;}const s=await fs.lstat(dir);if(s.isSymbolicLink()||!s.isDirectory())throw Error('实战子目录不安全。');}
-    if(!h.mapping.started)for(const item of materials||[]){try{await putMaterial(h.directory,item.path,item.content);}catch(e){if(e.code!=='EEXIST')throw e;}}
+    if(!h.mapping.started)for(const item of materials||[]){try{await putMaterial(h.directory,item,undefined,{policy:h.course.inputPolicy,secrets:this.vault.knownSecrets()});}catch(e){if(e.code!=='EEXIST')throw e;}}
   }
   async #claim(task){
     const run=task.run,course=this.#course(run,task.course),mapping=await this.#state.ensureRun(run);
@@ -69,15 +69,21 @@ export class AcademyCoordinator {
     if(this.#busy||!this.#state.credential())return;this.#busy=true;
     try{
       const {tasks}=await this.#request('/device/tasks');if(!Array.isArray(tasks)||tasks.length>100)throw Error('学院任务清单无效。');
-      for(const task of tasks){const old=this.#held.get(task.run?.id);if(old&&old.grantId===task.envelope?.metadata?.grantId)continue;if([...this.#held.values()].filter(h=>['preparing','running'].includes(h.status)).length>=3&&!old)continue;await this.#claim(task);}
+      const visible=new Set([...tasks.map(task=>task.run?.id),...this.#held.keys()]);for(const id of this.#taskErrors.keys())if(!visible.has(id))this.#taskErrors.delete(id);
+      // An old grant or course mismatch belongs to that run. It must not stop
+      // later valid tasks in this device's queue or weaken their own admission.
+      for(const task of tasks){const old=this.#held.get(task.run?.id);if(old&&old.grantId===task.envelope?.metadata?.grantId)continue;if([...this.#held.values()].filter(h=>['preparing','running'].includes(h.status)).length>=3&&!old)continue;try{await this.#claim(task);this.#taskErrors.delete(task.run?.id);}catch(error){this.#taskErrors.set(task.run?.id,this.safeError(error));}}
       for(const h of this.#held.values()){
         if(terminal.has(h.status))continue;
+        try{
         const heartbeat=await this.#request('/runs/'+h.run.id+'/heartbeat',{method:'POST',body:{leaseToken:h.leaseToken}});h.leaseExpiresAt=heartbeat.leaseExpiresAt;
         if(heartbeat.cancelRequested){await this.#stop(h.mapping.sessionId);this.vault.revoke(h.run.id);await this.progress(h.run.id,'cancelled','已停止后续操作；已发生的外部动作没有回滚。');continue;}
         if(heartbeat.authorizationChanged&&heartbeat.envelope){await this.#claim({run:heartbeat.run,course:h.course,envelope:heartbeat.envelope,materials:[]});continue;}
         if(heartbeat.authorizationExpired||!this.vault.has(h.run.id)){await this.#stop(h.mapping.sessionId);this.vault.revoke(h.run.id);if(h.status!=='blocked')await this.progress(h.run.id,'blocked','本次模型授权已到期，请回Web续做；已有文件和会话保留。');}
+        this.#taskErrors.delete(h.run.id);
+        }catch(error){this.#taskErrors.set(h.run.id,this.safeError(error));}
       }
-      if(![...this.#held.values()].some(h=>h.status==='blocked'))this.#error='';
+      if(![...this.#held.values()].some(h=>h.status==='blocked'))this.#error=this.readiness().ready?'':this.#taskErrors.values().next().value||'';
     }catch(error){this.#error=this.safeError(error);}finally{this.#busy=false;this.#emit();}
   }
   start(interval=3000){if(this.#controller)return;this.#controller=new AbortController();const signal=this.#controller.signal;this.worker=(async()=>{while(!signal.aborted){await this.pollOnce();await wait(interval,signal);}})();}
@@ -86,13 +92,13 @@ export class AcademyCoordinator {
   teaching(sessionId){const h=this.runForSession(sessionId);return h?{course:h.course,run:h.run,directory:h.directory}:null;}
   async actualStatus(sessionId,status){const h=this.runForSession(sessionId);if(!h)return;if(status==='running'){h.lastTurnFailed=false;await this.progress(h.run.id,'running','Harness已实际开始本轮带教。');}else if(status==='idle'){if(h.lastTurnFailed){await this.progress(h.run.id,'blocked','本轮执行未完成，原文件和错误已保留。');return;}await this.sync(h.run.id);if(h.status!=='awaiting_review'&&h.status!=='blocked')await this.progress(h.run.id,'needs_input','本轮暂停，等你继续；这不表示已验收。');}}
   observeEvent(sessionId,event){
-    const h=this.runForSession(sessionId);if(!h||!event||!['tool/call','tool/result','tool/error','step/error','turn/end','compaction/start','compaction/summary','compaction/end'].includes(event.type))return;
+    const h=this.runForSession(sessionId);if(!h||!event||!['tool/call','tool/result','tool/error','step/error','turn/end','image/offload','compaction/start','compaction/summary','compaction/end'].includes(event.type))return;
     h.observations.push({type:event.type,seq:event.seq??null,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.type==='tool/error'||event.data?.message?.isError===true?'error':'recorded'});h.observations=h.observations.slice(-100);
     if(event.type==='turn/end'&&event.data?.reason?.kind==='error'){h.lastTurnFailed=true;void this.progress(h.run.id,'blocked','本轮执行错误，原文件已保留；请在客户端查看本轮提示或回Web续做。').catch(()=>{});}
   }
   async #executionManifest(h){
     const replay=await this.#readEvents(h.mapping.sessionId);const bySeq=new Map();
-    for(const event of replay||[])if(event&&['tool/call','tool/result','compaction/start','compaction/summary','compaction/end','turn/end'].includes(event.type)&&Number.isSafeInteger(event.seq))bySeq.set(event.seq,{type:event.type,seq:event.seq,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.data?.message?.isError===true||event.data?.reason?.kind==='error'||event.data?.error?'error':'recorded'});
+    for(const event of replay||[])if(event&&['tool/call','tool/result','image/offload','compaction/start','compaction/summary','compaction/end','turn/end'].includes(event.type)&&Number.isSafeInteger(event.seq))bySeq.set(event.seq,{type:event.type,seq:event.seq,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.data?.message?.isError===true||event.data?.reason?.kind==='error'||event.data?.error?'error':'recorded'});
     for(const event of h.observations)bySeq.set(event.seq,event);h.observations=[...bySeq.values()].sort((a,b)=>a.seq-b.seq).slice(-100);
     if(!h.observations.length)return null;
     // This reserved export is constructed from actual DSH events in memory;

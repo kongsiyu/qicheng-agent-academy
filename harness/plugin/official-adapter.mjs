@@ -1,6 +1,6 @@
 /* Public DSH PiAiAdapter owns message conversion, tools, streaming and usage.
  * This thin adapter only admits the exact authorized Academy Session first. */
-import {LlmAdapter,LlmError,resolveRetryPolicy,resolveImageAttachmentAccess} from '@deepseek-ai/dsh-llm';
+import {LlmAdapter,LlmError,IMAGE_OFFLOAD_REQUIRED_CODE,resolveRetryPolicy,resolveImageAttachmentAccess} from '@deepseek-ai/dsh-llm';
 import {PiAiAdapter} from '@deepseek-ai/dsh-llm-pi-ai';
 import {createProvider} from '@earendil-works/pi-ai/models';
 import * as completions from '@earendil-works/pi-ai/api/openai-completions';
@@ -13,7 +13,7 @@ function delegate(config,ctx){
   // adapter maps usage to token counts only; these values are never a quote.
   const model={id:config.model,name:config.model,api:'openai-completions',provider:PROVIDER,baseUrl:config.baseUrl,reasoning:false,input:visionTrialModels.has(config.model)?['text','image']:['text'],contextWindow:32768,maxTokens:4096,cost:{input:0,output:0,cacheRead:0,cacheWrite:0},compat:{supportsStore:false,supportsDeveloperRole:false,maxTokensField:'max_tokens'}};
   const piProvider=createProvider({id:PROVIDER,name:'启程学院 · 本次实战',baseUrl:config.baseUrl,models:[model],auth:{apiKey:{name:'Run memory',resolve:async({credential})=>credential?.key?{auth:{apiKey:credential.key}}:undefined}},api:completions});
-  const profile={provider:PROVIDER,displayName:'启程学院 · 本次实战',api:'openai-completions',baseURL:config.baseUrl,piProvider,modelErrors:new Map(),configuredMaxTokens:new Map([[config.model,4096]]),streamIdleTimeoutMs:180000,maxRequestImageBytes:8*1024*1024,maxRequestImages:5,imageOffloadCountQuantum:1,requestImageBudgetCount:1,requestImagePixelBudget:1024*1024,requestImageMaxBytes:1024*1024,maxImageBytes:1024*1024,retryPolicy:resolveRetryPolicy(undefined,'Academy route')};
+  const profile={provider:PROVIDER,displayName:'启程学院 · 本次实战',api:'openai-completions',baseURL:config.baseUrl,piProvider,modelErrors:new Map(),configuredMaxTokens:new Map([[config.model,4096]]),streamIdleTimeoutMs:180000,maxRequestImageBytes:8*1024*1024,maxRequestImages:3,imageOffloadCountQuantum:1,requestImageBudgetCount:1,requestImagePixelBudget:1024*1024,requestImageMaxBytes:1024*1024,maxImageBytes:1024*1024,retryPolicy:resolveRetryPolicy(undefined,'Academy route')};
   return new PiAiAdapter({profiles:()=>new Map([[PROVIDER,profile]]),resolveApiKey:async()=>config.key||'qicheng-no-key-local-endpoint',auth:{credentials:noCredentials,authContext:{env:async()=>undefined,fileExists:async()=>false}},resolveAttachments:()=>ctx?.get?.('attachments'),resolveImageAccess:(attachments,ref)=>resolveImageAttachmentAccess(attachments,hostPath=>ctx?.get?.('fs')?.processPathFromHostPath(hostPath),ref)});
 }
 export class AcademyAdapter extends LlmAdapter {
@@ -28,6 +28,9 @@ export class AcademyAdapter extends LlmAdapter {
     const scrub=value=>{if(typeof value==='string')return secret?value.split(secret).join('[凭据已隐藏]'):value;if(Array.isArray(value))return value.map(scrub);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,scrub(v)]));return value;};
     try{for await(const chunk of inner.stream(options)){this.#vault.authorize(options);const safe=scrub(chunk);if(safe.type==='usage'){delete safe.usage.cost;delete safe.usage.totalCost;delete safe.usage.price;}if(safe.type==='finish'&&safe.reason?.kind==='error'&&safe.reason.failure?.code==='INVALID_REQUEST'&&JSON.stringify(options.messages).includes('"image"'))safe.reason.failure.message='当前Web模型未能接受截图请求。已有源码和DOM检查仍保留；视觉尚未验证，请用支持图像的模型在Web重新授权。';yield safe;}}
     catch(error){
-      if(error instanceof LlmError&&error.failure?.code==='MISSING_CREDENTIAL')throw error;if(error instanceof LlmError)throw new LlmError(error.failure.code==='UNSUPPORTED_CONTENT'?'截图未能送入当前模型，视觉仍未验证；已有源码与DOM检查保留。请检查Web模型的图像能力。':'模型请求未完成（'+error.failure.code+'）。已有文件保留，请在Web检查模型服务或本次授权。',error.failure.code);throw new LlmError('模型请求未完成。已有文件保留，请检查Web授权或模型服务状态。','AUTH');}
+      // The Host recovers this structured failure by recording image/offload
+      // and retrying. Rebuilding it with only its code loses offloadImages and
+      // turns an ordinary history-budget recovery into a failed teaching turn.
+      if(error instanceof LlmError&&(error.failure?.code==='MISSING_CREDENTIAL'||error.failure?.code===IMAGE_OFFLOAD_REQUIRED_CODE))throw error;if(error instanceof LlmError)throw new LlmError(error.failure.code==='UNSUPPORTED_CONTENT'?'截图未能送入当前模型，视觉仍未验证；已有源码与DOM检查保留。请检查Web模型的图像能力。':'模型请求未完成（'+error.failure.code+'）。已有文件保留，请在Web检查模型服务或本次授权。',error.failure.code);throw new LlmError('模型请求未完成。已有文件保留，请检查Web授权或模型服务状态。','AUTH');}
   }
 }

@@ -10,35 +10,43 @@ const Courses=require('../harness-course.js');
 const {LIMITS}=require('../harness/server/index.cjs');
 const root=path.resolve(__dirname,'..'),course=Courses.getCourse('personal-site-delivery');
 
-test('the pilot has a distinct versioned identity and a canonical hash of its exact UTF-8 teaching instructions',()=>{
+test('the course registry preserves the pilot and gives every course a distinct canonical instruction identity',()=>{
   assert.ok(course);assert.equal(course.id,'personal-site-delivery');assert.match(course.version,/^\d{4}-\d{2}-\d{2}\.\d+$/);
-  assert.equal(crypto.createHash('sha256').update(course.instruction,'utf8').digest('hex'),course.instructionHash,'changing teaching instructions requires updating the published canonical identity');
-  assert.match(course.instructionHash,/^[0-9a-f]{64}$/);assert.equal(Courses.getCourse('personal-site'),null,'the old browser workshop is a separate data identity');assert.equal(Courses.getCourse('__proto__'),null);assert.equal(Courses.getCourse('unknown'),null);
-  assert.deepEqual(Courses.listCourses().map(item=>item.id),['personal-site-delivery']);const detached=Courses.listCourses();detached.length=0;assert.equal(Courses.listCourses()[0],course,'a caller cannot erase the registry through its returned array');
+  const all=Courses.listCourses();assert.ok(all.length>=2);assert.equal(new Set(all.map(item=>item.id)).size,all.length);assert.equal(new Set(all.map(item=>item.instructionHash)).size,all.length);
+  for(const item of all){assert.equal(Courses.getCourse(item.id),item);assert.match(item.version,/^\d{4}-\d{2}-\d{2}\.\d+$/);assert.match(item.instructionHash,/^[0-9a-f]{64}$/);assert.equal(crypto.createHash('sha256').update(item.instruction,'utf8').digest('hex'),item.instructionHash,'changing teaching instructions requires updating '+item.id+' canonical identity');}
+  assert.equal(course.version,'2026-12-05.1');assert.equal(course.instructionHash,'14ceb81ed13cb41a3c71579b45d1b1e530fd6a48227342b1c2f471df91faccd1');assert.equal(Courses.getCourse('personal-site'),null,'the old browser workshop is a separate data identity');for(const unknown of ['__proto__','constructor','unknown',null,undefined,{}])assert.equal(Courses.getCourse(unknown),null);
+  const detached=Courses.listCourses();detached.reverse();detached.length=0;assert.equal(Courses.listCourses()[0],course,'a caller cannot erase or reorder the registry through its returned array');
 });
 
 test('course instructions, checkpoints and nested publication policy cannot be mutated by any consumer',()=>{
   function frozen(value){if(!value||typeof value!=='object')return;assert.equal(Object.isFrozen(value),true);for(const child of Object.values(value))frozen(child);}
-  frozen(course);assert.equal(Object.isFrozen(Courses),true);
+  for(const item of Courses.listCourses())frozen(item);assert.equal(Object.isFrozen(Courses),true);
   assert.throws(()=>{course.version='tampered';},TypeError);assert.throws(()=>{course.checkpoints[0].id='fake';},TypeError);assert.throws(()=>{course.artifactPolicy.allowedRoots.push('credentials');},TypeError);assert.throws(()=>{course.modelPurposes.push('session-title');},TypeError);
   assert.equal(Courses.getCourse(course.id).instructionHash,crypto.createHash('sha256').update(course.instruction).digest('hex'));
 });
 
 test('browser, coordinator and distributable plugin receive the same canonical course without ambient credentials',()=>{
-  const context={};vm.runInNewContext(fs.readFileSync(path.join(root,'harness-course.js'),'utf8'),context);const browser=context.AcademyHarnessCourses.getCourse(course.id);
-  assert.deepEqual(JSON.parse(JSON.stringify(browser)),course);assert.equal(Object.isFrozen(browser.checkpoints),true);
-  const bundled=require('../harness/plugin/vendor/harness-course.cjs');assert.deepEqual(bundled.getCourse(course.id),course,'run the bundle build when the authoritative course changes');
-  for(const key of ['model','key','apiKey','baseUrl','credentials','deviceToken','sessionId'])assert.equal(Object.hasOwn(course,key),false,key);
+  const context={};vm.runInNewContext(fs.readFileSync(path.join(root,'harness-course.js'),'utf8'),context);const bundled=require('../harness/plugin/vendor/harness-course.cjs');
+  assert.deepEqual(Array.from(context.AcademyHarnessCourses.listCourses(),item=>item.id),Courses.listCourses().map(item=>item.id));assert.deepEqual(bundled.listCourses().map(item=>item.id),Courses.listCourses().map(item=>item.id),'run the bundle build when the authoritative registry changes');
+  for(const item of Courses.listCourses()){
+    const browser=context.AcademyHarnessCourses.getCourse(item.id);assert.deepEqual(JSON.parse(JSON.stringify(browser)),item);assert.equal(Object.isFrozen(browser.checkpoints),true);
+    assert.deepEqual(bundled.getCourse(item.id),item,'run the bundle build when '+item.id+' changes');
+    for(const key of ['model','key','apiKey','baseUrl','credentials','deviceToken','sessionId'])assert.equal(Object.hasOwn(item,key),false,item.id+' '+key);
+  }
 });
 
-test('the pilot requests only its declared execution/purpose scope and keeps artifacts within protocol limits',()=>{
-  assert.deepEqual(course.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(course.modelPurposes,['conversation','compaction']);
-  assert.equal(new Set(course.checkpoints.map(item=>item.id)).size,course.checkpoints.length);assert.ok(course.checkpoints.some(item=>item.id==='own-update'));assert.ok(course.checkpoints.some(item=>item.id==='publication'));
-  for(const check of course.checkpoints){assert.match(check.id,/^[a-z][a-z0-9-]+$/);assert.ok(check.title.trim()&&check.evidence.trim());assert.equal(Object.hasOwn(check,'passed'),false);assert.equal(Object.hasOwn(check,'score'),false);}
-  const policy=course.artifactPolicy;assert.deepEqual(policy.allowedRoots,['project','outputs','evidence']);assert.ok(policy.maxFiles<=LIMITS.artifactFiles&&policy.maxFileBytes<=LIMITS.artifactBytes&&policy.maxTotalBytes<=LIMITS.artifactTotalBytes);
-  for(const segment of ['.git','.env','node_modules','credentials','browser-state','auth-state'])assert.ok(policy.blockedSegments.includes(segment),segment);
-  for(const filename of course.expectedOutputs){const parts=filename.split('/');assert.ok(parts.length>1&&policy.allowedRoots.includes(parts[0]));assert.equal(parts.some(part=>!part||part==='.'||part==='..'||policy.blockedSegments.includes(part)),false);assert.ok(policy.textExtensions.includes(path.extname(filename)));}
-  assert.ok(course.expectedOutputs.includes('project/index.html'));assert.equal(policy.allowedRoots.includes('materials'),false,'source materials must not be uploaded as public course artifacts');
+test('every course requests only its declared scope and keeps its declared artifacts within protocol limits',()=>{
+  for(const item of Courses.listCourses()){
+    assert.deepEqual(item.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(item.modelPurposes,['conversation','compaction']);
+    assert.equal(new Set(item.checkpoints.map(check=>check.id)).size,item.checkpoints.length);assert.ok(item.checkpoints.some(check=>check.id==='own-update'));
+    for(const check of item.checkpoints){assert.match(check.id,/^[a-z][a-z0-9-]+$/);assert.ok(check.title.trim()&&check.evidence.trim());assert.equal(Object.hasOwn(check,'passed'),false);assert.equal(Object.hasOwn(check,'score'),false);}
+    const policy=item.artifactPolicy;assert.deepEqual(policy.allowedRoots,['project','outputs','evidence']);assert.ok(policy.maxFiles<=LIMITS.artifactFiles&&policy.maxFileBytes<=LIMITS.artifactBytes&&policy.maxTotalBytes<=LIMITS.artifactTotalBytes);
+    for(const segment of ['.git','.env','node_modules','credentials','browser-state','auth-state'])assert.ok(policy.blockedSegments.includes(segment),segment);
+    const extensions=[...policy.textExtensions,...policy.imageExtensions,...(policy.binaryExtensions||[])];
+    for(const filename of item.expectedOutputs){const parts=filename.split('/');assert.ok(parts.length>1&&policy.allowedRoots.includes(parts[0]));assert.equal(parts.some(part=>!part||part==='.'||part==='..'||policy.blockedSegments.includes(part)),false);assert.ok(extensions.includes(path.extname(filename)),item.id+' '+filename);}
+    assert.ok(item.expectedOutputs.includes('project/index.html'));assert.equal(policy.allowedRoots.includes('materials'),false,'source materials must not be uploaded as public course artifacts');
+  }
+  assert.ok(course.checkpoints.some(item=>item.id==='publication'));assert.equal(Object.hasOwn(course.artifactPolicy,'binaryExtensions'),false,'the website policy does not silently gain binary uploads');
 });
 
 test('the shipped preset supplies real declared tools, one platform shell and isolated compaction without ordinary model credentials',()=>{

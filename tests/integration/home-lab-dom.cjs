@@ -118,6 +118,24 @@ async function lateSaveKeepsNewDialog(){
   let release,started;saveBarrier=record=>new Promise(resolve=>{started=record;release=resolve;});click('[data-home-action="save"]');await confirmCoachSave('weekly-report');await waitFor(()=>started,'save is pending in the actual store wrapper');click('[data-action="close-dialog"]');await nextTick();click('[data-home-action="model"]');assert.ok(d.querySelector('#app-dialog').open);assert.match(d.querySelector('#app-dialog').textContent,/配置自己的模型/);
   release();saveBarrier=null;await waitFor(async()=> (await store.list()).length===1,'earlier submitted save completed');await nextTick();assert.ok(d.querySelector('#app-dialog').open,'an earlier save that outlived its own dialog must not close the newer model-settings dialog');assert.match(d.querySelector('#app-dialog').textContent,/配置自己的模型/);click('[data-action="close-dialog"]');close();
 }
+async function clientPracticeKeepsStudyPlanOptional(){
+  await boot({hash:'#/workshop/rental-home-setup',configured:true});
+  await waitFor(()=>d.querySelector('.harness-client-badge'),'client practice entry');
+  assert.equal(d.querySelector('#app-dialog').open,false,'a direct client-course link does not ask for a global study plan');
+  assert.equal(d.querySelector('#goal-form'),null);assert.equal(requests.length,0);
+  const modelBefore=w.localStorage.getItem('qicheng.tutor.model.v1'),keyBefore=w.sessionStorage.getItem('qicheng.tutor.model.v1');
+  await route('#/settings');click('[data-action="goal"]');
+  assert.equal(d.querySelector('#app-dialog').open,true);assert.match(d.querySelector('.learning-plan-intro').textContent,/进入实战无需先填写/);
+  await route('#/workshop/rental-home-setup');
+  await waitFor(()=>d.querySelector('.harness-client-badge'),'return to client course');
+  assert.equal(d.querySelector('#app-dialog').open,false,'an unrelated study-plan dialog does not cover the client-course route');
+  await route('#/settings');click('[data-action="goal"]');d.querySelector('#goal-minutes').value='120';
+  d.querySelector('#goal-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await waitFor(()=>!d.querySelector('#app-dialog').open&&d.querySelector('#toast').textContent.includes('目标已更新'),'optional plan saved');
+  assert.equal(JSON.parse(w.localStorage.getItem('qicheng.agent-academy.v1')).profile.weeklyMinutes,120);
+  assert.equal(w.localStorage.getItem('qicheng.tutor.model.v1'),modelBefore);assert.equal(w.sessionStorage.getItem('qicheng.tutor.model.v1'),keyBefore);assert.equal(requests.length,0);
+  close();
+}
 function chooseBackup(value){const field=d.querySelector('#backup-file');Object.defineProperty(field,'files',{configurable:true,value:[new File([JSON.stringify(value)],'synthetic-home-lab-backup.json',{type:'application/json'})]});field.dispatchEvent(new w.Event('change',{bubbles:true}));}
 async function importBackup(value){chooseBackup(value);await waitFor(()=>d.querySelector('#app-dialog').open,'workspace restore preview');click('[data-action="restore-backup"]');await waitFor(()=>!d.querySelector('#app-dialog').open&&d.querySelector('#toast').textContent==='学习记录已恢复。','workspace restore commit');}
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -147,6 +165,6 @@ async function workspaceBackup(){
   await route('#/overview');write('#home-intent','NEW_HOME_RETAINED_FOR_OLD_BACKUP');await route('#/tasks');write('#lab-material','NEW_LAB_RETAINED_FOR_OLD_BACKUP');w.AcademyTheme.set('mint');w.AcademyTypography.set('extra-large');w.localStorage.setItem('qicheng.coach.style.v1','coach');const currentHome=clone(home()),currentLab=clone(lab()),old=clone(exported);delete old.workspace;await route('#/settings');await importBackup(old);assert.deepEqual(home(),currentHome);assert.deepEqual(lab(),currentLab);assert.equal(w.AcademyTheme.get(),'mint');assert.equal(w.AcademyTypography.get(),'extra-large');assert.equal(w.localStorage.getItem('qicheng.coach.style.v1'),'coach');close();
 }
 (async()=>{
-  for(const [name,run]of [['baseline, shared model, safe render and real save',baselineAndSaving],['pending draft, stop and stale navigation',cancellationsAndPendingDraft],['lab constraints, save and cancellation',laboratory],['maximum valid material',maximumLabMaterial],['long feedback saved without losing source',maximumLabFeedbackSave],['asynchronous artifact save identity',asynchronousSaveVersion],['existing course works preserved at capacity',fullWorksDoNotOverwrite],['late save does not close a newer dialog',lateSaveKeepsNewDialog],['font-size settings, cold boot, cross-route and data preservation',typographyPreferencePersistence],['workspace full backup, strict font-size rejection and old-backup retention',workspaceBackup]]){await run();console.log('PASS: '+name);}
+  for(const [name,run]of [['baseline, shared model, safe render and real save',baselineAndSaving],['pending draft, stop and stale navigation',cancellationsAndPendingDraft],['lab constraints, save and cancellation',laboratory],['maximum valid material',maximumLabMaterial],['long feedback saved without losing source',maximumLabFeedbackSave],['asynchronous artifact save identity',asynchronousSaveVersion],['existing course works preserved at capacity',fullWorksDoNotOverwrite],['late save does not close a newer dialog',lateSaveKeepsNewDialog],['client practice keeps study-plan settings optional',clientPracticeKeepsStudyPlanOptional],['font-size settings, cold boot, cross-route and data preservation',typographyPreferencePersistence],['workspace full backup, strict font-size rejection and old-backup retention',workspaceBackup]]){await run();console.log('PASS: '+name);}
   console.log('LIMIT: model decisions are explicit synthetic fixtures; real HTTP body construction, Markdown renderer, application events and IndexedDB persistence are exercised. No native visual proof or live model call.');
 })().catch(error=>{console.error(error);dom?.window.close();process.exitCode=1;});

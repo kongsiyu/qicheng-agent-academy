@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import {createRequire} from 'node:module';
-import {startLocalBridge,exactOrigins} from '../harness/plugin/core/local-bridge.mjs';
+import {startLocalBridge,exactOrigins,DEFAULT_WEB_ORIGINS} from '../harness/plugin/core/local-bridge.mjs';
 import {DeviceState} from '../harness/plugin/core/state.mjs';
 import Crypto from '../harness-crypto.js';
 import Courses from '../harness-course.js';
@@ -30,4 +30,10 @@ test('port collision fails visibly without probing, joining, stopping or silentl
 
 test('local bridge rejects wildcard and malformed browser origins before opening a listener',()=>{
   for(const values of [[],['*'],['https://*.example.com'],['https://learn.weavcloud.com/'],['https://name:secret@learn.weavcloud.com'],['file:///tmp/course']])assert.throws(()=>exactOrigins(values));assert.deepEqual(exactOrigins([origin,origin]),[origin]);
+});
+
+test('default bridge accepts both exact 8840 development origins while adjacent ports remain untrusted',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'academy-local-origin-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));const bridge=await startLocalBridge({...options(root),origins:DEFAULT_WEB_ORIGINS});t.after(()=>bridge.close());
+  for(const value of ['http://127.0.0.1:8840','http://localhost:8840'])assert.equal((await fetch(bridge.baseURL+'/academy/v1/bootstrap',{headers:{Origin:value}})).status,200);
+  for(const value of ['http://127.0.0.1:8841','http://localhost:8841','http://127.0.0.1:8840.evil.invalid'])assert.equal((await fetch(bridge.baseURL+'/academy/v1/bootstrap',{headers:{Origin:value}})).status,403);
 });

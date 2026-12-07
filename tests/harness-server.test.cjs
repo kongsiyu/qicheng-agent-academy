@@ -7,7 +7,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const os=require('node:os');
 const {createServer,PROTOCOL}=require('../harness/server/index.cjs');
-const {getCourse}=require('../harness-course.js');
+const {getCourse,listCourses}=require('../harness-course.js');
 const course=getCourse('personal-site-delivery');
 const keys=crypto.generateKeyPairSync('rsa',{modulusLength:3072});
 const jwk=keys.publicKey.export({format:'jwk'}),fingerprint=crypto.createHash('sha256').update(keys.publicKey.export({type:'spki',format:'der'})).digest('hex');
@@ -56,7 +56,7 @@ async function fixture(t,options={}){
 }
 
 test('anonymous browser sessions are HttpOnly, owner scoped, CSRF protected and exact-origin bound',async t=>{
-  const f=await fixture(t),bootstrap=await f.request('/bootstrap');assert.equal(bootstrap.data.protocol,PROTOCOL);assert.match(bootstrap.headers.get('set-cookie'),/HttpOnly/);assert.match(bootstrap.headers.get('set-cookie'),/SameSite=Strict/);assert.deepEqual(bootstrap.data.courses,[{id:course.id,version:course.version,title:course.title}]);
+  const f=await fixture(t),bootstrap=await f.request('/bootstrap');assert.equal(bootstrap.data.protocol,PROTOCOL);assert.match(bootstrap.headers.get('set-cookie'),/HttpOnly/);assert.match(bootstrap.headers.get('set-cookie'),/SameSite=Strict/);assert.deepEqual(bootstrap.data.courses,listCourses().map(({id,version,title})=>({id,version,title})));
   assert.match(bootstrap.headers.get('set-cookie'),/Max-Age=31536000/);
   const owner=await f.owner();
   assert.equal((await f.request('/pairings',{method:'POST',body:{},headers:{Cookie:owner.cookie}})).status,403);

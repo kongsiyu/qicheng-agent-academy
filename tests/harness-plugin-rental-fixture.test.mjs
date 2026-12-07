@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import Simulation from './fixtures/rental-simulation.cjs';
+
+test('local rental simulation refuses unapproved sends and records scoped/idempotent receipts with distinct pending and answered states',async t=>{
+  const fixture=Simulation.createRentalSimulation(),server=http.createServer(fixture.handler);await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));const origin='http://127.0.0.1:'+server.address().port;
+  const send=(listingId,requestId='request-'+listingId)=>fetch(origin+'/inquiries',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({listingId,requestId,message:'明确本机合成咨询：核对猫和费用，不预约、不发私人资料。'})});
+  assert.equal((await send('r2')).status,403);assert.equal(fixture.state.inquiries.length,0);fixture.authorizeInquiries({listingIds:['r2','r4']});const first=await send('r2');assert.equal(first.status,201);assert.match(await first.text(),/id="receipt"/);assert.equal((await send('r2')).status,200);assert.equal(fixture.state.inquiries.length,1);assert.equal((await send('r3')).status,403);assert.equal((await send('r4')).status,201);fixture.releaseReplies();const snapshot=fixture.snapshot();assert.equal(snapshot.inquiries.find(i=>i.listingId==='r2').reply.monthlyTotal,4260);assert.equal(snapshot.inquiries.find(i=>i.listingId==='r2').reply.initialCashTotal,10560);assert.equal(snapshot.inquiries.find(i=>i.listingId==='r4').reply,null);assert.equal(snapshot.inquiries.find(i=>i.listingId==='r4').status,'pending');
+  assert.equal(snapshot.listings.length,6);assert.equal(new Set(snapshot.listings.map(i=>i.unitId)).size,5);assert.equal(snapshot.listings.find(i=>i.id==='r5').initialCash.total,19600);fixture.advanceRevision();const revised=fixture.snapshot();assert.equal(revised.room.wallClearWidthCm,110);assert.equal(revised.room.measurementStatus,'learner-measured');assert.equal(revised.room.setupBudget,600);assert.equal(revised.products.find(p=>p.id==='desk100').inStock,false);assert.equal(revised.products.find(p=>p.id==='desk95').inStock,true);assert.equal(revised.listings.find(i=>i.id==='r3').available,false);
+  for(const route of ['/rentals','/rentals/r2','/room','/products/desk95']){const r=await fetch(origin+route),html=await r.text();assert.equal(r.status,200);assert.match(html,/明确合成练习/);assert.match(html,/id="data"/);}assert.ok(fixture.state.requests.every(r=>!/^https?:/.test(r.path)));
+});

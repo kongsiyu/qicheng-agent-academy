@@ -1,4 +1,4 @@
-# 启程学院 DSH bundle（0.2.0 离线发布）
+# 启程学院 DSH bundle（0.3.0 照片课开发版）
 
 本包安装到真实 DeepSeek Harness 的 profile。它不是 SDK 客户端，也不另造 Agent
 循环。模型、工具和会话由匹配版本的官方 DSH 执行；公开的 PiAiAdapter 负责
@@ -53,7 +53,7 @@ Web关闭后，本地仍会继续当前有效授权的任务并归档；再次�
 这台电脑保存的成果。退出Harness后本机接口停止；启动后从Web重新授权原run，
 不会从旧密文静默恢复Key。模型原Key不经过云端学院任务服务，只有本机内存解密。
 
-精确网页来源默认仅`https://learn.weavcloud.com`及开发端口8800/8765/8769/8820的
+精确网页来源默认仅`https://learn.weavcloud.com`及开发端口8800/8765/8769/8820/8840的
 `http://127.0.0.1`和`http://localhost`；没有通配符。维护者可用`allowedWebOrigins`
 明确增加Origin。`localPort`默认8830，可显式配置测试端口；端口占用时设置页显示
 错误，不探测、加入、停止或替换其它进程，也不悄悄换端口。公开HTTPS网页访问
@@ -64,6 +64,53 @@ loopback是否获浏览器允许，仍需实际浏览器验证，Node HTTP检查
 归档，工作区使用原父目录下的`local/`。旧远程身份、run映射及作品不覆盖、不迁移。
 
 ## 凭据和自动归档
+
+家庭回忆册课程独立声明图片 inputPolicy：最多12张JPEG/PNG/WebP，每张1MiB、
+图片合计8MiB；Web先校正方向、缩小并移除EXIF，传入明确选定的JPEG副本。客户端
+逐项验证安全相对路径、标准base64、MIME/扩展名/签名、SHA256，再以wx写到materials/，
+不读取原照片目录，也不覆盖已有素材。photo-index.json保留原文件名及原/转换哈希与
+本人确认的说明。旧网站课仍只接受文字资料，不因此自动开启图片输入。
+
+本课的 academy_export_album{} 只把当前project/index.html导出到固定的
+outputs/memory-album.pdf：独立Chrome/Edge使用临时全新profile，通过只提供这一份
+HTML的loopback快照渲染。CSP禁止脚本、远程图片/字体、文件引用与请求，只允许内嵌
+图片、样式及字体；浏览器代理只放行该临时端口。HTML可自由排版，导出不强制模板。
+输出验证实际PDF签名、容量、HTML来源哈希；源文件导出期间改变则拒绝替换旧PDF。
+PDF归档保留原bytes/hash；模型检查声明仍not_run，不能代替分页观察、手机分享与
+本人验收。修改HTML后需要重新导出，旧归档版本仍可回看。
+
+本课另有 academy_render_album({pages:[1],dpi:120})：固定读取当前运行的
+outputs/memory-album.pdf，复用官方Host已有officeKit与attachments，把真正PDF页
+渲染为模型收到的图像，并返回PDF哈希、pageCount、选中页和缺失字体。默认第1页，
+每次最多3页，dpi72—144；单图4MP/最长边2400/2MiB、总图像6MiB，再取Host更严限制。
+检查期间PDF改变则拒绝旧页图；超限可少选几页或用96dpi。引擎不可用时保留PDF并
+如实说明，不安装新引擎、不新增Office整组工具，不把HTML打印布局截图冒充PDF页。
+返回图像后仍由导师指出实际所见，手机与本人验收不由这个工具赋值。
+
+照片、截图和PDF页在会话历史中累计超过路由的3幅图像/8MiB预算时，适配器保留
+官方结构化IMAGE_OFFLOAD_REQUIRED及offloadImages计数，由Host现成的恢复器记录
+image/offload并重试，较早图像变为带文件信息的占位；原文件、附件和历史不删除。
+最新PDF页继续作为图像进入模型，需复看旧图时重新读取。执行记录保留真实offload
+事件，不能把历史占位当成重新看过图片，也不通过取消视觉步骤掩盖容量问题。
+
+租房课的 academy_annotate_room 只读本run的materials/或project/内JPEG、PNG、WebP，
+验证真实签名及8MiB/16MP/长边6000限制，复用Host图像服务校正方向与去元数据，原件
+不变。导师先read_image看图，再给1—8个0—1归一化标记与短图例；现有、建议、待量
+明确区分。现有Chrome/Edge在独立临时profile离线渲染原实拍加标号，另存固定的
+outputs/room-annotated.png、project/room-plan.html、evidence/room-annotations.json，
+并经Host附件回传实际image。PNG最多4MiB，截图宽1200且高不超过2400；图片、标记与
+哈希绑定，失败/取消时保留上一版成功文件。不联网取源图、不重绘或修改结构，不从
+照片推算尺寸，不表示真实安装或按比例布置。商品URL只是本人可选的来源链接，工具
+渲染不会访问它；具体尺寸、价格、数量与来源仍由导师和学员核对。
+
+同一标记可选加 `productOverlay:{path,x,y,width,height,rotation}`，将当前工作区的实际
+商品图拼贴到房间照片上。path仍限materials/或project/图片，需同标记productUrl关联
+来源；最多4张，每张4MiB、商品原字节合计12MiB。x/y为房间图左上归一化坐标，宽高
+0.01—1且初始框在图内，rotation默认0且限±30度；商品图按原比例contain显示，PNG
+透明背景保留，旋转边缘裁在房间图内，标号在商品图上层。输出文件和实际图像返回方式
+不变；证据增加各商品asset路径、真实MIME、原/渲染哈希和几何，提交前复查源图及商品
+图均未变化。图上标“商品图拼贴 · 位置与比例为示意，尺寸待实测”，不推定实物能放下。
+未提供productOverlay时仍生成原有编号图；任一商品图失败不覆盖上次成功输出。
 
 设备 RSA3072 私钥、设备 token 与 run/session 映射保存在独立 0700 目录、0600
 文件；上游模型配置仅在 Host 内存中。它不进入普通 Models/Credentials、提示词、

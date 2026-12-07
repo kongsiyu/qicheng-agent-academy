@@ -40,7 +40,7 @@ function createServer(options={}){
   const cookieName=store.state.cookieName||'academy_learner_'+crypto.randomBytes(8).toString('hex');
   const leaseMs=options.leaseMs??60000,pairingMs=options.pairingMs??5*60000;
   if(!Number.isSafeInteger(leaseMs)||leaseMs<100||leaseMs>5*60000||!Number.isSafeInteger(pairingMs)||pairingMs<100||pairingMs>15*60000)throw new Error('租约或配对有效期无效。');
-  const courseIds=options.courseIds||(typeof options.listCourses==='function'?options.listCourses().map(value=>value.id):['personal-site-delivery']);
+  const courseIds=options.courseIds||(typeof options.listCourses==='function'?options.listCourses().map(value=>value.id):options.getCourse?['personal-site-delivery']:require('../../harness-course.js').listCourses().map(value=>value.id));
   const getCourse=options.getCourse||(courseId=>require('../../harness-course.js').getCourse(courseId));
   const configured=(options.origins||[]).map(origin=>{let url;try{url=new URL(origin);}catch{throw new Error('前端来源必须是完整精确 Origin。');}if(!['http:','https:'].includes(url.protocol)||url.origin!==origin)throw new Error('前端来源不能使用路径、通配符或凭据。');return origin;});
   if(localMode&&!configured.length)throw new Error('本机直连必须明确配置允许连接的网页来源。');
@@ -142,7 +142,7 @@ function createServer(options={}){
       const key=owner.id+':'+body.requestId,digest=V.digest(body),previous=store.state.requests[key];
       if(previous){if(previous.digest!==digest)V.fail(409,'idempotency_conflict','相同请求编号不能用于不同的运行内容。');return {run:publicRun(ownerRun(previous.runId,owner))};}
       const c=course(body.courseId);if(c.version!==body.courseVersion)V.fail(409,'course_version_mismatch','课程版本已更新，请重新载入课程再开始。');const value=store.state.devices[body.deviceId];if(!value||value.ownerId!==owner.id||value.status!=='confirmed')V.fail(403,'device_unavailable','请先确认属于当前学员的设备公钥。');
-      const encrypted=V.envelope(body.envelope,{courseId:c.id,courseVersion:c.version,deviceId:value.id,fingerprint:value.fingerprint},now()),materials=V.materials(body.materials);
+      const encrypted=V.envelope(body.envelope,{courseId:c.id,courseVersion:c.version,deviceId:value.id,fingerprint:value.fingerprint},now()),materials=V.materials(body.materials,c.inputPolicy);
       const runId=encrypted.metadata.runId;if(store.state.runs[runId])V.fail(409,'run_exists','运行编号已使用，请保留原运行或生成新的随机编号。');if(Object.values(store.state.runs).filter(run=>run.ownerId===owner.id).length>=100)V.fail(429,'run_limit','此学员的试点运行数量已满。');
       const run={id:runId,ownerId:owner.id,requestId:body.requestId,courseId:c.id,courseVersion:c.version,courseSnapshot:c,deviceId:value.id,goal:body.goal,materials,envelope:encrypted,authorizationGeneration:1,grants:{[encrypted.metadata.grantId]:V.digest(encrypted)},status:'queued',cancelRequested:false,createdAt:stamp(now()),updatedAt:stamp(now()),workspaceRef:null,sessionId:null,message:'',lease:null,events:{},submissions:{},results:[]};const next=clone(store.state);next.runs[run.id]=run;next.requests[key]={runId:run.id,digest};await store.save(next);return {run:publicRun(run)};
     }
@@ -216,7 +216,7 @@ function createServer(options={}){
       await ready;localHost(req);const pathname=new URL(req.url,'http://local.invalid').pathname;if(!pathname.startsWith(PREFIX+'/')&&pathname!==PREFIX){await staticFile(req,res);return;}
       res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");origin(req,res);
       if(req.method==='OPTIONS'){origin(req,res,true);res.statusCode=204;res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Academy-CSRF, X-Academy-Bridge, Authorization');if(localMode&&req.headers['access-control-request-private-network']==='true')res.setHeader('Access-Control-Allow-Private-Network','true');res.end();return;}
-      const route=pathname.slice(PREFIX.length),body=req.method==='POST'?await readBody(req,route.endsWith('/submissions')?34*1024*1024:2*1024*1024):null;
+      const route=pathname.slice(PREFIX.length),body=req.method==='POST'?await readBody(req,route.endsWith('/submissions')?34*1024*1024:route==='/runs'?V.LIMITS.materialRequestBytes:2*1024*1024):null;
       const result=await store.serial(()=>handle(req,res,route,body));
       if(result.raw){res.statusCode=200;res.setHeader('Content-Type','application/octet-stream');res.setHeader('Content-Disposition',"attachment; filename=\"artifact\"; filename*=UTF-8''"+encodeURIComponent(result.artifact.path.split('/').at(-1)).replace(/['()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase()));res.setHeader('Content-Length',result.raw.length);res.end(result.raw);return;}
       res.statusCode=200;res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(result));

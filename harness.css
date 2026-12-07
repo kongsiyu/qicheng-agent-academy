@@ -4,6 +4,18 @@
 .harness-course-heading > div { flex:1; min-width:0; }
 .harness-course-heading h1 { margin-top:5px; }
 .harness-course-heading p { color:var(--muted); font-size:.8125rem; line-height:1.8; margin-top:8px; }
+.harness-rental-practice .harness-course-heading { padding:28px; border:1px solid var(--line); border-radius:24px; background:var(--paper); box-shadow:var(--shadow); gap:24px; }
+.harness-rental-practice .harness-course-heading > .button { flex:none; }
+.harness-client-context { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; color:var(--muted); font-size:.6875rem; line-height:1.7; }
+.harness-client-badge { display:inline-flex; align-items:center; padding:5px 10px; border-radius:99px; color:var(--accent); background:var(--accent-soft); font-weight:600; }
+.harness-client-level { padding-left:12px; border-left:1px solid var(--line); }
+.harness-rental-practice .harness-course-heading h1 { margin-top:14px; font-size:1.625rem; line-height:1.45; letter-spacing:-.025em; }
+.harness-rental-practice .harness-course-heading .harness-client-role { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); font-size:.75rem; color:var(--body); }
+.harness-rental-practice .harness-course-milestones article { border-radius:20px; background:color-mix(in srgb,var(--paper) 75%,var(--surface-alt)); }
+.harness-rental-practice .harness-start-panel,.harness-rental-practice .harness-progress-panel { border:1px solid var(--line); border-radius:24px; background:var(--paper); box-shadow:var(--shadow); }
+.harness-rental-practice .harness-local-connection { border-radius:16px; background:var(--input); }
+.harness-rental-practice .harness-panel-toolbar { align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line); }
+.harness-rental-practice .harness-panel-toolbar > h2 { margin:0; }
 .harness-course-milestones { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 .harness-course-milestones article { display:flex; gap:12px; padding:18px; background:var(--surface-alt); border:1px solid var(--line); border-radius:16px; }
 .harness-course-milestones article > span { width:26px; height:26px; flex:none; display:grid; place-items:center; border-radius:50%; color:var(--accent); background:var(--paper); font-size:.75rem; }
@@ -21,6 +33,38 @@
 .harness-local-connection details { font-size:.75rem; line-height:1.8; margin-top:12px; }
 .harness-local-connection summary { cursor:pointer; color:var(--muted); }
 .harness-first-install .button { margin:2px 0 4px; }
+.harness-photo-picker { border:1px solid var(--line); background:var(--surface-alt); border-radius:14px; padding:16px; margin:18px 0; }
+.harness-photo-picker h3 { font-size:.875rem; }
+.harness-photo-picker .section-heading p { font-size:.75rem; line-height:1.8; color:var(--muted); margin:6px 0 12px; }
+.harness-photo-select { position:relative; display:inline-flex; align-items:center; cursor:pointer; }
+.harness-photo-select input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+.harness-photo-select:focus-within { outline:2px solid var(--focus); outline-offset:3px; }
+.harness-photo-list { display:grid; gap:14px; list-style:none; padding:0; margin:14px 0 0; }
+.harness-photo-list > li { display:grid; grid-template-columns:100px minmax(0,1fr); gap:12px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+.harness-photo-list img { display:block; width:100px; height:100px; object-fit:cover; border-radius:7px; background:var(--surface-alt); }
+.harness-photo-detail { min-width:0; }
+.harness-photo-detail > strong { display:block; font-size:.75rem; line-height:1.5; overflow-wrap:anywhere; margin-bottom:8px; }
+.harness-photo-detail > label { display:block; font-size:.6875rem; line-height:1.7; color:var(--muted); margin-bottom:4px; }
+.harness-photo-detail textarea { width:100%; resize:vertical; min-height:62px; padding:8px 10px; font:inherit; font-size:.75rem; line-height:1.65; color:var(--ink); background:var(--input); border:1px solid var(--line); border-radius:7px; }
+.harness-photo-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.harness-photo-actions .button { padding:6px 8px; min-height:32px; }
+.harness-album-delivery,.harness-plan-delivery { border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:18px; background:var(--surface-alt); }
+.harness-album-delivery strong,.harness-plan-delivery strong { font-size:.875rem; }
+.harness-album-delivery p,.harness-plan-delivery p { font-size:.75rem; line-height:1.8; color:var(--muted); margin:8px 0 14px; }
+.harness-album-delivery .harness-inline-actions { margin-bottom:0; }
+.harness-room-image { margin:18px 0 0; overflow:hidden; border:1px solid var(--line); border-radius:16px; background:var(--paper); }
+.harness-room-image img { display:block; width:100%; height:auto; max-height:720px; object-fit:contain; }
+.harness-room-image img[hidden] { display:none; }
+.harness-room-image figcaption { padding:10px 14px; color:var(--muted); font-size:.6875rem; line-height:1.7; border-top:1px solid var(--line); }
+.harness-room-image > .field-hint { padding:18px; }
+.harness-room-image-expanded { display:block; width:100%; height:auto; max-height:78vh; object-fit:contain; border-radius:16px; margin-top:16px; background:var(--paper); }
+.harness-rental-resources { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-top:14px; }
+.harness-rental-evidence,.harness-rental-files { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); font-size:.75rem; line-height:1.8; }
+.harness-rental-evidence > summary,.harness-rental-files > summary { cursor:pointer; font-weight:600; color:var(--muted); }
+.harness-check-list { padding-left:18px; margin-top:16px; }
+.harness-check-list li { margin:14px 0; }
+.harness-check-list strong { display:block; margin-bottom:5px; }
+.harness-check-list p,.harness-check-list small { color:var(--muted); overflow-wrap:anywhere; }
 .harness-cache-notice { font-size:.75rem; line-height:1.85; color:var(--ink); padding:12px; background:var(--surface-alt); border-radius:10px; margin-top:12px; overflow-wrap:anywhere; }
 .harness-cache-notice:empty { display:none; }
 .harness-start-authorization { font-size:.6875rem; line-height:1.85; color:var(--muted); margin:20px 0 14px; }
@@ -67,6 +111,8 @@
 .harness-archive-card a { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-top:14px; font-size:.75rem; }
 .harness-archive-card span { color:var(--muted); }
 .harness-result-preview { width:100%; height:60vh; border:1px solid var(--line); border-radius:12px; background:var(--paper); margin-top:16px; }
+dialog.dialog-modal:has(.harness-result-preview),dialog.dialog-modal:has(.harness-room-image-expanded) { width:calc(100vw - 48px); max-width:1160px; }
+@media(max-width:680px){dialog.dialog-modal:has(.harness-result-preview),dialog.dialog-modal:has(.harness-room-image-expanded){width:calc(100vw - 24px);max-width:calc(100vw - 24px)}}
 .harness-download-body { min-height:100vh; }
 .harness-download-page { width:min(100% - 64px,960px); margin:0 auto; padding:32px 0 40px; }
 .harness-download-heading { display:flex; align-items:center; justify-content:space-between; gap:24px; font-size:.8125rem; }
@@ -104,3 +150,5 @@
 @media(max-width:680px){.harness-download-page{width:calc(100% - 36px);padding-top:22px}.harness-download-intro{padding-top:44px}.harness-download-intro h1{font-size:2rem}.harness-install-step{gap:14px;padding:20px}.harness-install-number{width:28px;height:28px}.harness-install-return{display:block;padding:20px}.harness-install-return>a{display:inline-flex;margin-top:18px}.harness-download-heading{gap:14px}}
 @media(max-width:900px){.harness-practice-grid{grid-template-columns:minmax(0,1fr)}.harness-course-milestones{grid-template-columns:minmax(0,1fr)}.harness-directory-card{align-items:flex-start;flex-direction:column}.harness-course-heading{flex-direction:column;gap:16px}}
 @media(max-width:680px){.harness-start-panel,.harness-progress-panel{padding:20px}.harness-course-heading h1{font-size:1.25rem}.harness-course-milestones{gap:10px}.harness-history{padding:18px}.harness-inline-actions .button{flex:1}#harness-goal{font-size:1rem}}
+@media(max-width:680px){.harness-rental-practice .harness-course-heading{padding:20px;gap:20px}.harness-rental-practice .harness-course-heading h1{font-size:1.375rem}.harness-client-level{padding-left:0;border:0}.harness-rental-practice .harness-panel-toolbar>.button{padding-left:0;padding-right:0}.harness-rental-practice .harness-course-heading .harness-client-role{margin-top:14px;padding-top:14px}}
+@media(max-width:680px){.harness-photo-list>li{grid-template-columns:76px minmax(0,1fr);padding:10px;gap:10px}.harness-photo-list img{width:76px;height:90px}.harness-photo-detail textarea{font-size:1rem}.harness-photo-picker{padding:12px}.harness-photo-actions .button{min-height:40px}.harness-album-delivery .button,.harness-plan-delivery .button{flex-basis:100%}}

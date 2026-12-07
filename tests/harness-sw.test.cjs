@@ -49,6 +49,6 @@ test('offline static files use their own cached bytes, navigation can fall back,
 
 test('installation includes Harness static modules and activation only removes obsolete app caches',async()=>{
   const runtime=worker();await runtime.lifecycle('install');assert.equal(runtime.calls.skipWaiting,1);const assets=runtime.calls.addAll.flat();
-  for(const name of ['harness-course.js','harness-crypto.js','harness-store.js','harness-web-ui.js','harness.css'])assert.ok(assets.some(asset=>asset.startsWith('./'+name+'?')),name);
+  for(const name of ['harness-course.js','harness-crypto.js','harness-store.js','harness-photos.js','harness-web-ui.js','harness.css'])assert.ok(assets.some(asset=>asset.startsWith('./'+name+'?')),name);
   assert.equal(assets.some(asset=>asset.includes('/academy/v1')),false);await runtime.lifecycle('activate');assert.deepEqual(runtime.calls.deleted,['qicheng-static-old']);assert.equal(runtime.calls.claimed,1);
 });

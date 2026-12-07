@@ -2,7 +2,7 @@
 
 const crypto=require('node:crypto');
 const PROTOCOL='qicheng-harness/1';
-const LIMITS=Object.freeze({artifactFiles:32,artifactBytes:8*1024*1024,artifactTotalBytes:24*1024*1024,materialFiles:32,materialBytes:128*1024,materialTotalBytes:1024*1024,envelopeBytes:32*1024+16,grantMs:8*60*60*1000});
+const LIMITS=Object.freeze({artifactFiles:32,artifactBytes:8*1024*1024,artifactTotalBytes:24*1024*1024,materialFiles:32,materialBytes:128*1024,materialTotalBytes:1024*1024,materialImageFiles:12,materialImageBytes:1024*1024,materialImageTotalBytes:8*1024*1024,materialRequestBytes:12*1024*1024,envelopeBytes:32*1024+16,grantMs:8*60*60*1000});
 class HttpError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code;}}
 const fail=(status,code,message)=>{throw new HttpError(status,code,message);};
 const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
@@ -42,9 +42,23 @@ function envelope(value,expected,now){
   base64url(value.iv,12,12);base64url(value.wrappedKey,384,384);base64url(value.ciphertext,17,LIMITS.envelopeBytes);
   return JSON.parse(JSON.stringify(value));
 }
-function materials(value){
-  if(!Array.isArray(value)||value.length>LIMITS.materialFiles)fail(400,'invalid_materials','初始资料文件数量超限。');let total=0;const names=new Set();
-  return value.map(item=>{fields(item,['path','content']);const path=safePath(item.path),content=text(item.content,LIMITS.materialBytes);const size=Buffer.byteLength(content);if(size>LIMITS.materialBytes||(total+=size)>LIMITS.materialTotalBytes||names.has(path.toLowerCase()))fail(400,'invalid_materials','初始资料过大或路径重复。');names.add(path.toLowerCase());return {path,content};});
+const IMAGE_FORMATS={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp'};
+function imageSignature(bytes,mime){return mime==='image/jpeg'?bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes.at(-2)===255&&bytes.at(-1)===217:mime==='image/png'?bytes.length>=24&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&bytes.subarray(12,16).toString()==='IHDR':mime==='image/webp'?bytes.length>=16&&bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP'&&bytes.readUInt32LE(4)+8===bytes.length:false;}
+function binaryMaterial(item,policy={}){
+  fields(item,['path','base64','mime','sha256']);const path=safePath(item.path),extension='.'+path.split('.').at(-1).toLowerCase();
+  if(!policy.imageExtensions?.includes(extension)||!policy.imageMimeTypes?.includes(item.mime)||IMAGE_FORMATS[extension]!==item.mime)fail(400,'material_policy','本课程不接受这种图片资料。');
+  const limit=Math.min(policy.maxImageBytes||LIMITS.materialImageBytes,LIMITS.materialImageBytes);
+  if(typeof item.sha256!=='string'||!/^[a-f0-9]{64}$/.test(item.sha256)||typeof item.base64!=='string'||!item.base64||item.base64.length%4!==0||item.base64.length>4*Math.ceil(limit/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(item.base64))fail(400,'invalid_materials','图片编码或哈希无效。');
+  const bytes=Buffer.from(item.base64,'base64');if(bytes.length>limit||bytes.toString('base64')!==item.base64||hash(bytes)!==item.sha256||!imageSignature(bytes,item.mime))fail(400,'invalid_materials','图片字节、类型或哈希不一致。');return {path,base64:item.base64,mime:item.mime,sha256:item.sha256};
+}
+function materials(value,policy={}){
+  if(!Array.isArray(value)||value.length>LIMITS.materialFiles)fail(400,'invalid_materials','初始资料文件数量超限。');let total=0,imageTotal=0,imageCount=0;const names=new Set();
+  return value.map(item=>{
+    if(!object(item))fail(400,'invalid_materials','初始资料格式无效。');let result;
+    if(own(item,'base64')){result=binaryMaterial(item,policy);if(++imageCount>Math.min(policy.maxImageFiles||LIMITS.materialImageFiles,LIMITS.materialImageFiles)||(imageTotal+=Buffer.from(result.base64,'base64').length)>Math.min(policy.maxImageTotalBytes||LIMITS.materialImageTotalBytes,LIMITS.materialImageTotalBytes))fail(400,'invalid_materials','照片数量或总字节超过课程限制。');}
+    else{fields(item,['path','content']);const path=safePath(item.path),content=text(item.content,LIMITS.materialBytes),size=Buffer.byteLength(content),extension='.'+path.split('.').at(-1).toLowerCase();if(size>LIMITS.materialBytes||(total+=size)>LIMITS.materialTotalBytes||policy.textExtensions&&!policy.textExtensions.includes(extension))fail(400,'invalid_materials','初始文字资料过大或类型不支持。');result={path,content};}
+    if(names.has(result.path.toLowerCase()))fail(400,'invalid_materials','初始资料路径重复。');names.add(result.path.toLowerCase());return result;
+  });
 }
 function submission(value,policy={},checkpoints=[]){
   fields(value,['leaseToken','submissionId','sessionId','courseVersion','status','summary','checks','artifacts']);identifier(value.submissionId);identifier(value.sessionId,200);identifier(value.courseVersion);text(value.leaseToken,200,1);text(value.summary,6000,1);
@@ -52,12 +66,12 @@ function submission(value,policy={},checkpoints=[]){
   const checkIds=new Set(),allowedChecks=new Set(checkpoints.map(item=>item.id));const checks=value.checks.map(item=>{fields(item,['id','status','source','detail']);identifier(item.id);if(!['passed','failed','not_run'].includes(item.status)||!['tool','learner','source'].includes(item.source)||checkIds.has(item.id)||allowedChecks.size&&!allowedChecks.has(item.id))fail(400,'invalid_checks','检查记录的课程编号、来源或状态无效。');checkIds.add(item.id);return {...item,detail:text(item.detail,3000)};});
   let total=0;const names=new Set();const artifacts=value.artifacts.map(item=>{
     fields(item,['path','mime','sha256','base64']);const path=safePath(item.path);if(names.has(path.toLowerCase()))fail(400,'invalid_artifacts','结果文件路径重复。');names.add(path.toLowerCase());
-    const segments=path.split('/'),extensions=[...(policy.textExtensions||[]),...(policy.imageExtensions||[])],extension='.'+segments.at(-1).split('.').at(-1).toLowerCase();
+    const segments=path.split('/'),extensions=[...(policy.textExtensions||[]),...(policy.imageExtensions||[]),...(policy.binaryExtensions||[])],extension='.'+segments.at(-1).split('.').at(-1).toLowerCase();
     if(Array.isArray(policy.allowedRoots)&&!policy.allowedRoots.includes(segments[0])||Array.isArray(policy.blockedSegments)&&segments.some(segment=>policy.blockedSegments.some(blocked=>segment.toLowerCase()===blocked.toLowerCase()))||extensions.length&&!extensions.includes(extension))fail(400,'artifact_policy','结果文件不在本课程允许归档的目录或类型内。');
     if(typeof item.mime!=='string'||item.mime.length>120||!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+(?:;\s*charset=utf-8)?$/i.test(item.mime)||typeof item.sha256!=='string'||!/^[0-9a-f]{64}$/.test(item.sha256)||typeof item.base64!=='string'||item.base64.length%4!==0||item.base64.length>4*Math.ceil(LIMITS.artifactBytes/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(item.base64))fail(400,'invalid_artifacts','结果文件类型、哈希或编码无效。');
     const bytes=Buffer.from(item.base64,'base64');if(bytes.length>LIMITS.artifactBytes||bytes.toString('base64')!==item.base64||(total+=bytes.length)>LIMITS.artifactTotalBytes)fail(400,'artifact_limit','结果文件超过单文件或总量限制。');
-    if(hash(bytes)!==item.sha256)fail(400,'artifact_hash_mismatch','结果文件与声明的 SHA-256 不一致。');return {path,mime:item.mime,sha256:item.sha256,bytes};
+    if(hash(bytes)!==item.sha256)fail(400,'artifact_hash_mismatch','结果文件与声明的 SHA-256 不一致。');if(extension==='.pdf'&&(item.mime!=='application/pdf'||bytes.length<16||bytes.subarray(0,5).toString()!=='%PDF-'))fail(400,'invalid_artifacts','PDF文件类型或字节签名无效。');return {path,mime:item.mime,sha256:item.sha256,bytes};
   });
   return {submissionId:value.submissionId,sessionId:value.sessionId,courseVersion:value.courseVersion,summary:value.summary,checks,artifacts};
 }
-module.exports={PROTOCOL,LIMITS,HttpError,fail,fields,text,identifier,uuid,safePath,hash,canonical,digest,publicKey,envelope,materials,submission};
+module.exports={PROTOCOL,LIMITS,HttpError,fail,fields,text,identifier,uuid,safePath,hash,canonical,digest,publicKey,envelope,materials,binaryMaterial,submission};
