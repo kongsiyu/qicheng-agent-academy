@@ -5,8 +5,14 @@ test('Xianyu course preserves all previously published definitions and requires 
  const published={'personal-site-delivery':'bf60cc986fd79070931994ba570dd13a8fb883a91384a44f9a78514232ae7eb7','family-memory-album':'c9e51c65c40d59b321fc0909373668a84a8b0a77faed564caf36c2303730c02b','rental-home-setup':'092ed0cdd2a681cd5cd242ad51e9160bc81039e99929776149043b34bb6e479a'};
  for(const [id,hash]of Object.entries(published))assert.equal(crypto.createHash('sha256').update(JSON.stringify(Courses.getCourse(id))).digest('hex'),hash,id+' published definition stays unchanged');
  assert.equal(course.browserMode,'visible-isolated');assert.equal(course.instructionHash,crypto.createHash('sha256').update(course.instruction).digest('hex'));
- for(const token of ['挂牌价不等于成交价','同一个本次会话窗口','明确发布同意','不能盲目','pending_review','published','submission-attempts.json','不抹瑕疵'])assert.ok(course.instruction.includes(token),token);
+ for(const token of ['挂牌价不等于成交价','同一个本次会话窗口','明确公开发布同意','不能盲目','pending_review','published','submission-attempts.json','不抹瑕疵'])assert.ok(course.instruction.includes(token),token);
  assert.ok(course.expectedOutputs.includes('evidence/publication.json'));assert.ok(course.checkpoints.some(c=>c.id==='publication-consent'));assert.ok(course.checkpoints.some(c=>c.id==='listing-check'));
+});
+test('explicit private draft testing never escalates to public publication or an invented item URL',()=>{
+ assert.ok(course.checkpoints.some(c=>c.id==='draft-save'));
+ for(const token of ['actionScope','draftSaveStatus','draftId','draftUrl','isPublic','没有草稿入口或不能确认非公开就停下','不试点发布按钮','草稿ID不放进itemId','publication检查不得记通过','离开再重新打开'])assert.ok(course.instruction.includes(token),token);
+ assert.match(course.startAuthorization,/只授权存草稿/);assert.match(course.opening,/不点公开发布/);
+ for(const token of ['未见独立标题框或保存草稿','离开再返均未恢复','网页版待上线','智能分类还曾把手机识别为其他服务','不能编造草稿箱或管理页'])assert.ok(course.instruction.includes(token),token);
 });
 test('the visible browser is a separate official isolated preset; existing courses keep their original preset',()=>{
  const yaml=fs.readFileSync('harness/plugin/cordis.patch.yml','utf8'),blocks=yaml.split('    - id: qicheng-academy-visible-preset');assert.equal(blocks.length,2);assert.match(blocks[0],/headless: true/);assert.match(blocks[1],/id: qicheng-academy-visible\n/);assert.match(blocks[1],/headless: false/);assert.doesNotMatch(yaml,/mode: attach|userDataDir|cdp-endpoint|storageState/);
