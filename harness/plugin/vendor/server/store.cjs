@@ -8,9 +8,12 @@ const crypto=require('node:crypto');
 const inside=(root,target)=>target===root||target.startsWith(root+path.sep);
 function createStore(dataDir,staticRoot){
   if(typeof dataDir!=='string'||!dataDir)throw new Error('必须指定仓库外的数据目录。');
-  const resolved=path.resolve(dataDir),root=staticRoot&&fs.realpathSync(staticRoot);
+  const resolved=path.resolve(dataDir),root=staticRoot&&fs.realpathSync.native(staticRoot);
   if(root&&inside(root,resolved))throw new Error('协调器数据目录必须位于静态网站及仓库之外。');
-  fs.mkdirSync(resolved,{recursive:true,mode:0o700});const directory=fs.realpathSync(resolved);if(root&&inside(root,directory))throw new Error('数据目录不能通过符号链接指向静态网站。');fs.chmodSync(directory,0o700);
+  // Match promises.realpath used when reading archives. On Windows the legacy
+  // JS realpathSync may retain an 8.3 alias or casing that native realpath
+  // expands, making a valid archive fail the exact no-link path check below.
+  fs.mkdirSync(resolved,{recursive:true,mode:0o700});const directory=fs.realpathSync.native(resolved);if(root&&inside(root,directory))throw new Error('数据目录不能通过符号链接指向静态网站。');fs.chmodSync(directory,0o700);
   const statePath=path.join(directory,'state.json');let state;
   if(fs.existsSync(statePath)){const stat=fs.lstatSync(statePath);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>64*1024*1024)throw new Error('协调器状态文件不可读取。');state=JSON.parse(fs.readFileSync(statePath,'utf8'));if(state.schemaVersion!==1||!['learners','pairings','devices','runs','requests'].every(key=>state[key]&&typeof state[key]==='object'&&!Array.isArray(state[key])))throw new Error('协调器状态文件格式不兼容。');fs.chmodSync(statePath,0o600);}
   else state={schemaVersion:1,learners:{},pairings:{},devices:{},runs:{},requests:{}};

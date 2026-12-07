@@ -63,12 +63,15 @@ if(-not $exe) {
   } catch { Write-Host 'The app selector could not open. No changes were made. Please keep this window for support.'; exit 1 };
 };
 if(-not $exe) { Write-Host 'Please select the installed DeepSeek Harness.exe. No changes were made.'; exit 1 };
+$academyEncoding=[Console]::OutputEncoding;
 try {
+  [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);
   $env:ELECTRON_RUN_AS_NODE='1';
   $script=Join-Path $env:academyKit 'install.cjs';
   & $exe '--expose-internals' $script '--app' $exe '--kit' $env:academyKit | Out-Host;
-  exit ([int]$LASTEXITCODE);
-} catch { Write-Host 'The installed app could not start the installer. No runtime was downloaded.'; exit 1 };
+  $academyExit=[int]$LASTEXITCODE;
+} catch { Write-Host 'The installed app could not start the installer. No runtime was downloaded.'; $academyExit=1 } finally { [Console]::OutputEncoding=$academyEncoding };
+exit $academyExit;
 `;
 
 function inlinePowerShell(){

@@ -13,9 +13,10 @@ for(const key of ['output','deps-root','build-tools'])if(!path.isAbsolute(option
 const source=path.resolve(import.meta.dirname,'..'),destination=options.output,deps=await fs.realpath(options['deps-root']);
 const esbuild=await import(pathToFileURL(path.join(options['build-tools'],'esbuild/lib/main.js')));
 if(esbuild.version!=='0.27.3')throw Error('Audited build tool must be esbuild 0.27.3');
-const sourceManifest=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));
-const runtime='0.2.2-rc.5',version=sourceManifest.version,stage=await fs.mkdtemp(path.join(os.tmpdir(),'qicheng-offline-'));
-if(!/^\d+\.\d+\.\d+$/.test(version)||sourceManifest.engines.dsh!==runtime)throw Error('Offline release needs a stable package version and the audited rc.5 Host');
+const original=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));
+const runtime='0.2.2-rc.5',version=original.version;
+if(!/^\d+\.\d+\.\d+$/.test(version)||original.engines.dsh!==runtime)throw Error('Offline release needs a stable package version and the audited rc.5 Host');
+const stage=await fs.mkdtemp(path.join(os.tmpdir(),'qicheng-offline-'));
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const privateDsh=new Set(['@deepseek-ai/dsh-browser-use','@deepseek-ai/dsh-experimental-browser-use-playwright-mcp','@deepseek-ai/dsh-experimental-browser-use-runtime']);
 const sourceHashes={},packages=new Map(),externals=new Set(),relocations=[];
@@ -26,7 +27,6 @@ async function files(directory){const result=[];for(const entry of await fs.read
 async function run(command,args,cwd){await new Promise((resolve,reject)=>{const child=spawn(command,args,{cwd,stdio:'inherit'});child.once('error',reject);child.once('exit',code=>code===0?resolve():reject(Error(command+' failed '+code)));});}
 try{
   await run(process.execPath,[path.join(source,'scripts/build.mjs')],source);
-  const original=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));
   for(const item of original.files){const input=path.join(source,item);try{await fs.cp(input,path.join(stage,item),{recursive:true});}catch(error){if(error.code!=='ENOENT')throw error;}}
   for(const name of privateDsh){const manifest=JSON.parse(await fs.readFile(path.join(deps,name,'package.json'),'utf8'));if(manifest.version!==runtime)throw Error('Wrong private runtime '+name+' '+manifest.version);}
   const plugin={name:'official-host-and-runtime',setup(build){
@@ -84,7 +84,7 @@ try{
   // pnpm normalizes root manifest formatting/key order while packing. Verify
   // that manifest structurally; every other installed payload uses exact bytes.
   const payloadFiles=[];for(const file of await files(stage)){const relative=path.relative(stage,file);if(relative==='package.json')continue;const bytes=await fs.readFile(file);payloadFiles.push({path:relative,bytes:bytes.length,sha256:sha(bytes)});}
-  const build={schemaVersion:1,packageName:manifest.name,packageVersion:version,runtime,offline:true,builder:{name:'esbuild',version:esbuild.version,minify:false,legalComments:'eof'},sharedHostPeers:manifest.peerDependencies,relocations,sourceHashes,packages:inventory,audit,payloadFiles,packageManifest:manifest,browserPrerequisite:'An existing supported Chrome, Edge or Chromium installation; browser binaries are not included.',testedPlatform:'darwin-arm64',platformBoundary:'No OS-native code is included. Installer and actual Desktop/browser validation is macOS ARM only; Windows/Linux are not claimed as tested.'};
+  const build={schemaVersion:1,packageName:manifest.name,packageVersion:version,runtime,offline:true,builder:{name:'esbuild',version:esbuild.version,minify:false,legalComments:'eof'},sharedHostPeers:manifest.peerDependencies,relocations,sourceHashes,packages:inventory,audit,payloadFiles,packageManifest:manifest,browserPrerequisite:'An existing supported Chrome, Edge or Chromium installation; browser binaries are not included.',testedPlatform:'darwin-arm64',platformBoundary:'No OS-native code is included. Complete Desktop/browser validation is macOS ARM only. Native Windows regression tests separately exercise installer discovery and local bridge startup/restart, not the complete official GUI or course flow. Linux is not claimed as tested.'};
   await fs.writeFile(path.join(stage,'offline-build.json'),JSON.stringify(build,null,2)+'\n');
   await fs.mkdir(destination,{recursive:true});await run('pnpm',['pack','--pack-destination',destination],stage);
   const tarball=path.join(destination,'qicheng-dsh-academy-'+version+'.tgz'),bytes=await fs.readFile(tarball),hash=sha(bytes),pluginFile='qicheng-dsh-academy-'+version+'-dsh-'+runtime+'-offline-'+hash.slice(0,12)+'.tgz';await fs.rename(tarball,path.join(destination,pluginFile));

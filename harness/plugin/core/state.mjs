@@ -8,7 +8,10 @@ export class DeviceState {
   async load(cryptoAPI){
     if(this.#value)return this;
     await fs.mkdir(this.directory,{recursive:true,mode:0o700});const dir=await fs.lstat(this.directory);if(dir.isSymbolicLink()||!dir.isDirectory())throw Error('设备状态目录无效。');await fs.chmod(this.directory,0o700);
-    try{const stat=await fs.lstat(this.#file);if(stat.isSymbolicLink()||!stat.isFile()||(stat.mode&0o077)!==0)throw Error('设备状态文件必须是0600普通文件。');const value=JSON.parse(await fs.readFile(this.#file,'utf8'));if(value.version!==1||!value.privateKeyJwk||!value.publicKeyJwk||!value.runs||await cryptoAPI.fingerprint(value.publicKeyJwk)!==value.fingerprint)throw Error('设备身份损坏，原状态已保留。');this.#value=value;}
+    // Windows chmod/stat do not represent POSIX group/other permissions: a
+    // writable 0600 file reports 0666. Keep the file/link checks on every OS;
+    // only enforce POSIX permission bits on systems that implement them.
+    try{const stat=await fs.lstat(this.#file);if(stat.isSymbolicLink()||!stat.isFile())throw Error('设备状态文件必须是普通文件且不能是符号链接。');if(process.platform!=='win32'&&(stat.mode&0o077)!==0)throw Error('设备状态文件必须是0600普通文件。');const value=JSON.parse(await fs.readFile(this.#file,'utf8'));if(value.version!==1||!value.privateKeyJwk||!value.publicKeyJwk||!value.runs||await cryptoAPI.fingerprint(value.publicKeyJwk)!==value.fingerprint)throw Error('设备身份损坏，原状态已保留。');this.#value=value;}
     catch(error){if(error.code!=='ENOENT')throw error;this.#value={version:1,...await cryptoAPI.generateDeviceKeyPair(),deviceId:'',deviceToken:'',runs:{}};await this.save();}
     return this;
   }

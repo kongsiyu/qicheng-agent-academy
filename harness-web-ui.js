@@ -34,7 +34,7 @@ function createHarnessCourseUI(ctx,courseId){
   const expired=()=>run?.authorizationExpiresAt&&Date.parse(run.authorizationExpiresAt)<=Date.now()&&!['cancelled','cancel_requested'].includes(run.status);
   function runMessage(status){return ({queued:'等待本机客户端领取',preparing:'客户端正在准备本课环境',running:'正在客户端带教与执行',needs_input:'客户端在等你继续',blocked:'需要处理客户端中的提示',failed:'本次运行遇到问题，文件仍保留',cancel_requested:'已请求停止，等待客户端确认',cancelled:'本次运行已停止',awaiting_review:'成果已同步，待你核对'})[status]||'等待客户端回报实际状态';}
   function disconnect(){connected=false;bootstrap=null;clearTimeout(pollTimer);pollTimer=null;}
-  function connectionFailure(){return Error('未能连接本机客户端。请先打开 DeepSeek Harness；若浏览器询问本地网络访问，请允许。也可检查此站点的“本地网络访问”权限后再点连接。已同步成果和原学习记录仍保留。');}
+  function connectionFailure(){return Error('未能连接本机学院服务（'+service.host+'）。请打开 DeepSeek Harness 并进入主界面，在“设置 → 启程学院”确认“学院连接已启动”。若未启动，请查看该处错误；若没有学院设置，请从本站下载并安装学院插件，完全退出后重新打开 Harness。浏览器若询问“本地网络访问”，请允许。确认后再点连接；已同步成果和原学习记录仍保留。');}
   async function fetchLocal(url,{timeoutMs=15000,...options}={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);try{return await fetch(url,{...options,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});}catch{throw connectionFailure();}finally{clearTimeout(timer);}}
   async function readJSON(response){let data;try{data=await response.json();}catch{throw Error('本机客户端返回了不兼容的响应，请更新客户端后再连接。');}if(!response.ok){const failure=Error(typeof data?.error?.message==='string'?data.error.message:'本机客户端暂时无法完成此操作。');failure.status=response.status;throw failure;}return data;}
   async function bootstrapLocal(renew=false,timeoutMs=15000){
