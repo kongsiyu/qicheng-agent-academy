@@ -14,7 +14,7 @@ const storage=store=>Object.fromEntries(Array.from({length:store.length},(_,i)=>
 async function unchanged(expectedOpens=0){
  assert.equal(d().querySelector('#harness-goal').value,goal);assert.equal(d().querySelector('[data-harness-carry]').checked,true);
  const currentLocal=storage(e().w.localStorage),starts=e().requests.filter(item=>item.path==='/academy/v1/runs'&&item.method==='POST');
- if(starts.length){const grants=JSON.parse(currentLocal['qicheng.harness.model-grants.v1']);assert.deepEqual(Object.keys(grants).sort(),starts.map(item=>item.body.envelope.metadata.runId).sort(),'only actual starts record their nonsecret applied model choice');for(const value of Object.values(grants)){assert.equal(JSON.parse(value).mentor,fixture.model.model);assert.equal(value.includes(fixture.syntheticKey),false);}delete currentLocal['qicheng.harness.model-grants.v1'];}
+ if(starts.length){const grants=JSON.parse(currentLocal['qicheng.harness.model-grants.v1']);assert.deepEqual(Object.keys(grants).sort(),starts.map(item=>item.body.envelope.metadata.runId).sort(),'only actual starts record their nonsecret applied model choice');for(const value of Object.values(grants)){assert.equal(JSON.parse(value).model,fixture.model.model);assert.equal(value.includes(fixture.syntheticKey),false);}delete currentLocal['qicheng.harness.model-grants.v1'];}
  assert.deepEqual(currentLocal,e().localBefore);assert.deepEqual(storage(e().w.sessionStorage),e().sessionBefore);await fixture.protectedRecords();
  assert.equal(e().downloads.length,0);assert.equal(e().opens.length,expectedOpens);assert.equal(e().modelSettings,0);
  const link=d().querySelector('[data-harness-update-link]');assert.ok(link);assert.equal(link.href,fixture.webOrigin+'/downloads/#update');assert.equal(link.target,'_blank','opening update help keeps the current draft tab open');assert.equal(link.rel,'noopener noreferrer');
@@ -41,7 +41,7 @@ async function legacyWithoutVersion(identity){
 }
 
 async function oldModelConfigCapability(identity){
- await open(identity,{bootstrapReply:data=>{const {modelConfigVersion,...old}=data;return {...old,pluginVersion:'0.4.0'};},releaseResponse:{status:200,body:release('0.5.0')}});await fixture.clickAndWait('connect');await releaseSettled();assert.match(notice(),/尚未支持统一模型配置/);assert.match(d().querySelector('[data-harness-error]').textContent,/0\.5\.0/);assert.equal(e().requests.some(item=>item.method==='POST'),false,'a same-course older plugin cannot receive a new thinking grant it cannot decrypt');assert.equal(e().requests.filter(item=>item.path.endsWith('/bootstrap')).length,1);await unchanged();await fixture.close();
+ await open(identity,{bootstrapReply:data=>{return {...data,modelConfigVersion:2,pluginVersion:'0.5.0'};},releaseResponse:{status:200,body:release('0.6.0')}});await fixture.clickAndWait('connect');await releaseSettled();assert.match(notice(),/尚未支持多个模型与客户端手动选择/);assert.match(d().querySelector('[data-harness-error]').textContent,/0\.6\.0/);assert.equal(e().requests.some(item=>item.method==='POST'),false,'a same-course older plugin cannot receive a new thinking grant it cannot decrypt');assert.equal(e().requests.filter(item=>item.path.endsWith('/bootstrap')).length,1);await unchanged();await fixture.close();
 }
 
 async function numericVersionComparisons(identity){

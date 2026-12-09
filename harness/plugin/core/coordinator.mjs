@@ -6,6 +6,7 @@ import {RunVault} from './vault.mjs';
 import {relativePath,putMaterial,collectArtifacts,checkedPath,sha256} from './safe-files.mjs';
 import {reviewRentalArtifacts} from './rental-review.mjs';
 import {MENTORSHIP_GUIDANCE,readMentorProgress} from './mentorship.mjs';
+import {describeModelConfig} from './model-routing.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const terminal=new Set(['cancelled','failed']);
@@ -27,35 +28,41 @@ export class AcademyCoordinator {
   async initialize(){await this.#state.load(this.#crypto);if(this.#state.serverURL())this.baseURL=serverURL(this.#state.serverURL());await fs.mkdir(this.workspaceRoot,{recursive:true,mode:0o700});if((await fs.lstat(this.workspaceRoot)).isSymbolicLink())throw Error('实战根目录不能是符号链接。');return this;}
   publicState(){return {protocol:'qicheng-harness/1',baseURL:this.baseURL,device:this.#state.publicIdentity(),paired:!!this.#state.credential(),error:this.#error,taskErrors:[...this.#taskErrors].map(([runId,message])=>({runId,message})),runs:[...this.#held.values()].map(v=>({id:v.run.id,courseId:v.course.id,courseVersion:v.course.version,title:v.course.title,sessionId:v.mapping.sessionId,status:v.status,ready:this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true,navigationId:v.navigationId,...this.#modelView(v)}))};}
   #modelView(h){
-    if(!this.vault.has(h.run.id)||terminal.has(h.status))return {routingMode:'auto',modeCanChange:false,modelProfiles:null};
-    let config;try{config=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:h.mapping.sessionId,purpose:'compaction'}).config;}catch{return {routingMode:'auto',modeCanChange:false,modelProfiles:null};}
-    const profile=value=>({model:value.model,reasoningEffort:value.reasoningEffort??'high'});
-    return {routingMode:config.routingMode??'auto',modeCanChange:h.runtimeReady===true&&!h.modelBusy&&!h.syncing&&h.status!=='preparing',modelProfiles:{mentor:profile(config),execution:config.executionModel?profile(config.executionModel):null},lastModelRoute:h.modelRoutes?.at(-1)||null};
+    const hidden={selectedModel:null,primaryModel:null,models:[],modelCanChange:false};
+    if(!this.vault.has(h.run.id)||terminal.has(h.status))return hidden;
+    let config;try{config=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:h.mapping.sessionId,purpose:'compaction'}).config;}catch{return hidden;}
+    const descriptor=describeModelConfig(config);
+    const selected=descriptor.models.find(value=>value.model===h.selectedModel)||descriptor.primary;
+    return {selectedModel:selected.model,selectedReasoningEffort:h.selectedReasoningEffort??selected.reasoningEffort,primaryModel:config.model,models:descriptor.models.map(value=>({model:value.model,reasoningEffort:value.reasoningEffort})),modelCanChange:h.runtimeReady===true&&!h.modelBusy&&!h.syncing&&h.status!=='preparing',lastModelRoute:h.modelRoutes?.at(-1)||null};
   }
   modelVault(){return {authorize:options=>this.authorizeModel(options),models:()=>this.vault.models(),modelConfig:model=>this.vault.modelConfig(model)};}
   authorizeModel(options){
-    const permit=this.vault.authorize(options),h=this.#held.get(permit.runId);if(!h||h.mapping.sessionId!==options.sessionId)throw Error('本次实战会话没有可用的模型设置。');
-    const overrides=h.modelOverrides||{},config=permit.config;
-    if(overrides.routingMode!==undefined)config.routingMode=overrides.routingMode;
-    if(overrides.mentorEffort!==undefined)config.reasoningEffort=overrides.mentorEffort;
-    if(config.executionModel&&overrides.executionEffort!==undefined)config.executionModel.reasoningEffort=overrides.executionEffort;
-    return {...permit,config};
+    const active=this.runForSession(options?.sessionId);
+    // The official summarizer can target the previous assistant's model and
+    // omits effort. Keep compaction on this session's current Native choice.
+    const compactionSelection=options?.purpose==='compaction'&&active?{model:active.selectedModel||this.vault.modelForRun(active.run.id),reasoningEffort:active.selectedReasoningEffort}:undefined;
+    const effective=compactionSelection?{...options,...compactionSelection}:options;
+    const permit=this.vault.authorize(effective),h=this.#held.get(permit.runId);if(!h||h.mapping.sessionId!==options.sessionId)throw Error('本次实战会话没有可用的模型设置。');
+    const config=permit.config,descriptor=describeModelConfig(config);
+    config.models=descriptor.models;
+    const primary=descriptor.primary;Object.assign(config,{reasoningEffort:primary.reasoningEffort,contextWindow:primary.contextWindow,maxTokens:primary.maxTokens,selectedModel:effective.model});
+    delete config.executionModel;delete config.routingMode;
+    if(!config.models.some(value=>value.model===config.selectedModel))throw Error('所选模型不在本次授权中，请回Web更新授权。');
+    return {...permit,config,...(compactionSelection?{compactionSelection}:{} )};
   }
-  #editableModelRun(sessionId){
-    const h=this.runForSession(sessionId);if(!h||!this.vault.has(h.run.id)||terminal.has(h.status)||!h.runtimeReady)throw Error('这项实战尚未获授权或已结束，请回Web续做。');
-    if(h.modelBusy||h.syncing||h.status==='preparing')throw Error('当前回复仍在执行或归档，请等结束后再切换模型设置。');return h;
+  currentModelForSession(sessionId){
+    const h=this.runForSession(sessionId);if(!h||terminal.has(h.status))throw Error('这项实战尚未获授权或已结束，请回Web续做。');
+    const config=this.authorizeModel({provider:'qicheng-academy',model:h.selectedModel||this.vault.modelForRun(h.run.id),sessionId,purpose:'compaction'}).config;
+    const profile=describeModelConfig(config).models.find(value=>value.model===config.selectedModel);
+    return {model:profile.model,reasoningEffort:h.selectedReasoningEffort??profile.reasoningEffort};
   }
-  setRoutingMode(sessionId,mode){
-    if(!['auto','mentor','execution'].includes(mode))throw Error('请选择Auto或本次已配置的模型。');const h=this.#editableModelRun(sessionId);
-    const current=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId,purpose:'compaction'}).config;
-    if(mode==='execution'&&!current.executionModel)throw Error('本次没有操作模型，请先在Web模型设置中配置并更新授权。');
-    h.modelOverrides={...h.modelOverrides,routingMode:mode};this.#emit();return this.publicState();
-  }
-  setReasoningEffort(sessionId,role,effort){
-    if(!['mentor','execution'].includes(role)||!['default','low','medium','high'].includes(effort))throw Error('请选择有效模型和思考级别。');const h=this.#editableModelRun(sessionId);
-    const current=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId,purpose:'compaction'}).config;
-    if(role==='execution'&&!current.executionModel)throw Error('本次没有操作模型，请先在Web模型设置中配置并更新授权。');
-    h.modelOverrides={...h.modelOverrides,[role==='mentor'?'mentorEffort':'executionEffort']:effort};this.#emit();return this.publicState();
+  observeNativeSelection(sessionId,selection){
+    if(selection?.provider!=='qicheng-academy'||!['default','low','medium','high'].includes(selection.reasoningEffort??'default'))throw Error('本次模型或思考级别无效。');
+    const h=this.runForSession(sessionId);if(!h||terminal.has(h.status))throw Error('本会话没有有效的实战授权。');
+    const permit=this.vault.authorize({provider:selection.provider,model:selection.model,sessionId,purpose:'compaction'});
+    const effort=selection.reasoningEffort??describeModelConfig(permit.config).models.find(value=>value.model===selection.model).reasoningEffort;
+    if(h.selectedModel!==selection.model||h.selectedReasoningEffort!==effort){h.selectedModel=selection.model;h.selectedReasoningEffort=effort;this.#emit();}
+    return this.currentModelForSession(sessionId);
   }
   readiness(){return {ready:[...this.#held.values()].some(v=>this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true&&!terminal.has(v.status)),version:this.packageVersion,runtime:this.targetRuntime};}
   async pair(code,name='我的学院客户端',address){
@@ -94,10 +101,11 @@ export class AcademyCoordinator {
     if(mapping.started&&mapping.lastGrantId===task.envelope?.metadata?.grantId&&!this.vault.has(run.id))throw Error('本机上次运行已结束，请在Web续做以重新授权；原会话保留。');
     const claimed=await this.#request('/runs/'+run.id+'/claim',{method:'POST',body:{claimId:mapping.claimId}});this.#course(claimed.run,claimed.course);
     let h=this.#held.get(run.id);if(h&&h.grantId===claimed.envelope.metadata.grantId)return;
+    const previousSelection=h?.selectedModel;
     if(h){await this.#stop(h.mapping.sessionId);this.vault.revoke(run.id);}
     h={run:claimed.run,course,mapping,leaseToken:claimed.leaseToken,leaseExpiresAt:claimed.leaseExpiresAt,status:'preparing',runtimeReady:false,navigationId:randomUUID(),observations:[],trustedChecks:new Map(),submitted:false};this.#held.set(run.id,h);
     try{
-      await this.#authorize(h,claimed.envelope);await this.#materialize(h,claimed.materials);await this.progress(run.id,'preparing','正在准备本课工作区与带教组合。');
+      await this.#authorize(h,claimed.envelope);const authorized=describeModelConfig(this.vault.authorize({provider:'qicheng-academy',model:this.vault.modelForRun(run.id),sessionId:h.mapping.sessionId,purpose:'compaction'}).config);h.selectedModel=authorized.models.some(value=>value.model===previousSelection)?previousSelection:authorized.primary.model;h.selectedReasoningEffort=authorized.models.find(value=>value.model===h.selectedModel).reasoningEffort;await this.#materialize(h,claimed.materials);await this.progress(run.id,'preparing','正在准备本课工作区与带教组合。');
       const result=await this.#launch({run:claimed.run,course,mapping:{...mapping},directory:h.directory,materials:claimed.materials||[],goal:claimed.run.goal||'',renewal:!!mapping.started,bindWorkspace:async workspaceRef=>{await this.#state.update(run.id,{workspaceRef});h.mapping=this.#state.mapping(run.id);}});
       if(result?.sessionId!==mapping.sessionId)throw Error('客户端返回了不同的会话，已阻止模型授权转移。');
       await this.#state.update(run.id,{started:true,workspaceRef:result.workspaceRef||mapping.workspaceRef});h.mapping=this.#state.mapping(run.id);h.runtimeReady=true;this.#error='';this.#emit();
@@ -152,13 +160,16 @@ export class AcademyCoordinator {
   recordModelRoute(route){
     const h=this.runForSession(route?.sessionId);if(!h||h.run.id!==route.runId||!this.vault.has(h.run.id))return;
     const settings=this.vault.authorize({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:route.sessionId,purpose:'compaction'}).config;
-    if(![settings.model,settings.executionModel?.model].includes(route.model)||!['mentor','execution'].includes(route.role)||!['conversation','compaction'].includes(route.purpose)||!Number.isSafeInteger(route.contextWindow)||!Number.isSafeInteger(route.maxTokens))return;
-    const record={at:new Date(this.#now()).toISOString(),model:route.model,role:route.role,reason:String(route.reason||'').slice(0,80),purpose:route.purpose,contextWindow:route.contextWindow,maxTokens:route.maxTokens,imageInput:route.imageInput===true,...(['default','low','medium','high'].includes(route.reasoningEffort)?{reasoningEffort:route.reasoningEffort}:{}),...(['auto','mentor','execution'].includes(route.routingMode)?{routingMode:route.routingMode}:{})};
+    if(!describeModelConfig(settings).models.some(value=>value.model===route.model)||!['primary','selected'].includes(route.role)||!['conversation','compaction'].includes(route.purpose)||!Number.isSafeInteger(route.contextWindow)||!Number.isSafeInteger(route.maxTokens))return;
+    const record={at:new Date(this.#now()).toISOString(),model:route.model,role:route.role,reason:String(route.reason||'').slice(0,80),purpose:route.purpose,contextWindow:route.contextWindow,maxTokens:route.maxTokens,imageInput:route.imageInput===true,...(['default','low','medium','high'].includes(route.reasoningEffort)?{reasoningEffort:route.reasoningEffort}:{}),...(typeof route.primaryModel==='string'?{primaryModel:route.primaryModel}:{}),...(typeof route.selectedModel==='string'?{selectedModel:route.selectedModel}:{})};
     if(this.vault.knownSecrets().some(secret=>JSON.stringify(record).includes(secret)))return;
     h.modelRoutes=[...(h.modelRoutes||[]),record].slice(-100);
   }
   async actualStatus(sessionId,status){const h=this.runForSession(sessionId);if(!h)return;if(status==='running'){h.modelBusy=true;h.lastTurnFailed=false;await this.progress(h.run.id,'running','Harness已实际开始本轮带教。');}else if(status==='idle'){h.modelBusy=false;if(h.lastTurnFailed){await this.progress(h.run.id,'blocked','本轮执行未完成，原文件和错误已保留。');return;}await this.sync(h.run.id);if(h.status!=='awaiting_review'&&h.status!=='blocked')await this.progress(h.run.id,'needs_input','本轮暂停，等你继续；这不表示已验收。');}}
   observeEvent(sessionId,event){
+    // Native model selections are durable session events. Mirror only an
+    // authorized selection for status/renewal; dispatch is checked separately.
+    if(event?.type==='model/selection'){try{this.observeNativeSelection(sessionId,event.data);}catch{}return;}
     const h=this.runForSession(sessionId);if(!h||!event||!['tool/call','tool/result','tool/error','step/error','turn/end','image/offload','compaction/start','compaction/summary','compaction/end'].includes(event.type))return;
     h.observations.push({type:event.type,seq:event.seq??null,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.type==='tool/error'||event.data?.message?.isError===true?'error':'recorded'});h.observations=h.observations.slice(-100);
     if(event.type==='turn/end'&&event.data?.reason?.kind==='error'){h.lastTurnFailed=true;void this.progress(h.run.id,'blocked','本轮执行错误，原文件已保留；请在客户端查看本轮提示或回Web续做。').catch(()=>{});}

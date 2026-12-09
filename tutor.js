@@ -54,35 +54,31 @@ window.createTutorUI = function (ctx) {
     return (modelAnswered ? '模型已回复' : '已配置模型') + ' · ' + modelConfig.model;
   }
 
+  const effortOptions = value => [['high','高（默认）'],['medium','中'],['low','低'],['default','服务商默认']].map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('');
+  function modelRowsMarkup(models,primaryIndex){
+    return models.map((profile,index)=>{const prefix=index===0?'tutor-model':'tutor-model-'+index;return `<fieldset class="tutor-model-profile" data-model-profile="${index}"><legend>模型 ${index+1}</legend><div class="tutor-model-profile-heading"><label><input type="radio" name="primaryModel" value="${index}" ${index===primaryIndex?'checked':''}>主模型（网页课程使用）</label><button type="button" class="button ghost small" data-tutor-action="remove-model" data-model-index="${index}" ${models.length===1||index===primaryIndex?'disabled':''}>移除</button></div><div class="form-group"><label class="input-label" for="${prefix}-name">模型名称</label><input class="form-input" id="${prefix}-name" data-model-field="model" name="model-${index}" maxlength="200" required autocomplete="off" placeholder="填写接口支持的模型名称" value="${esc(profile.model)}"></div><div class="form-group"><label class="input-label" for="${prefix}-effort">思考级别</label><select class="form-input" id="${prefix}-effort" data-model-field="reasoningEffort" name="effort-${index}">${effortOptions(profile.reasoningEffort??'high')}</select></div><details class="tutor-model-advanced"><summary>上下文与输出上限</summary><div class="tutor-model-grid"><div class="form-group"><label class="input-label" for="${prefix}-context">上下文 tokens</label><input class="form-input" id="${prefix}-context" data-model-field="contextWindow" name="context-${index}" type="number" min="262144" max="2097152" step="1024" value="${profile.contextWindow??262144}"></div><div class="form-group"><label class="input-label" for="${prefix}-output">单次输出上限 tokens</label><input class="form-input" id="${prefix}-output" data-model-field="maxTokens" name="output-${index}" type="number" min="1024" max="32768" step="1024" value="${profile.maxTokens??8192}"></div></div><p class="field-hint">默认256K上下文、8192输出；短连接测试不证明完整长窗口容量。</p></details></fieldset>`;}).join('');
+  }
+  function modelFormDraft(form){
+    const models=Array.from(form.querySelectorAll('[data-model-profile]')).map(row=>Object.fromEntries(['model','reasoningEffort','contextWindow','maxTokens'].map(name=>{const value=row.querySelector('[data-model-field="'+name+'"]').value;return [name,['contextWindow','maxTokens'].includes(name)?Number(value):value];}))),selected=form.querySelector('input[name="primaryModel"]:checked');
+    return {models,primaryIndex:selected?Number(selected.value):0};
+  }
+  function refreshModelRows(form,models,primaryIndex){
+    form.querySelector('[data-model-list]').innerHTML=modelRowsMarkup(models,primaryIndex);form.querySelector('[data-tutor-action="add-model"]').disabled=models.length>=8;
+  }
   function showModelSettings() {
     loadModelConfig();
-    const config = modelConfig;
-    const effortOptions = value => [['high','高（默认）'],['medium','中'],['low','低'],['default','服务商默认']].map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('');
-    const advanced = (prefix, profile) => `<details class="tutor-model-advanced"><summary>客户端上下文与输出上限</summary><div class="tutor-model-grid"><div class="form-group"><label class="input-label" for="${prefix}-context">上下文 tokens</label><input class="form-input" id="${prefix}-context" name="${prefix==='tutor-model'?'contextWindow':'executionContextWindow'}" type="number" min="262144" max="2097152" step="1024" value="${profile?.contextWindow??262144}"></div><div class="form-group"><label class="input-label" for="${prefix}-output">单次输出上限 tokens</label><input class="form-input" id="${prefix}-output" name="${prefix==='tutor-model'?'maxTokens':'executionMaxTokens'}" type="number" min="1024" max="32768" step="1024" value="${profile?.maxTokens??8192}"></div></div><p class="field-hint">客户端默认256K上下文、8192输出；短连接测试不证明完整长窗口容量。</p></details>`;
+    const config=modelConfig,models=config?.models||[{model:'',reasoningEffort:'high',contextWindow:262144,maxTokens:8192}],primaryIndex=Math.max(0,models.findIndex(value=>value.model===config?.model));
     openDialog('配置自己的模型', `
-      <p>课程、首页、网页实战与客户端共用这一份模型配置。操作／看图模型用于客户端实战，与主模型沿用同一接口和密钥。</p>
+      <p>课程、首页、网页实战与客户端共用这一份配置。网页固定使用你设定的主模型；客户端实战可手动选择列表中的模型，不自动切换。</p>
       <form id="tutor-model-form" class="tutor-model-form" data-tutor-course="${esc(content.id)}">
-        <div class="form-group"><label class="input-label" for="tutor-model-url">接口地址</label>
-          <input class="form-input" id="tutor-model-url" name="baseUrl" type="url" maxlength="2048" required autocomplete="off"
-            placeholder="http://127.0.0.1:11434/v1" value="${esc(config?.baseUrl)}">
-          <p class="field-hint">填写兼容 API 的基础地址，例如本机 Ollama 的 http://127.0.0.1:11434/v1。</p></div>
-        <div class="form-group"><label class="input-label" for="tutor-model-name">主模型（课程教练与实战带教）</label>
-          <input class="form-input" id="tutor-model-name" name="model" maxlength="200" required autocomplete="off"
-            placeholder="例如 gpt-6-luna" value="${esc(config?.model)}"></div>
-        <div class="form-group"><label class="input-label" for="tutor-model-effort">主模型思考级别</label><select class="form-input" id="tutor-model-effort" name="reasoningEffort">${effortOptions(config?.reasoningEffort??'high')}</select><p class="field-hint">默认请求高思考。接口不支持时会明确提示，可选择“服务商默认”后重试；高思考通常会增加等待时间和用量。</p></div>
-        ${advanced('tutor-model',config)}
-        <label class="tutor-model-remember"><input type="checkbox" name="dual" id="tutor-model-dual" ${config?.executionModel?'checked':''}>为客户端配置操作／看图模型</label>
-        <fieldset class="tutor-model-secondary" id="tutor-execution-fields" ${config?.executionModel?'':'hidden disabled'}><legend>操作／看图模型</legend><div class="form-group"><label class="input-label" for="tutor-execution-model">模型名称</label><input class="form-input" id="tutor-execution-model" name="executionModel" maxlength="200" required autocomplete="off" placeholder="例如 gpt-6.1-terra" value="${esc(config?.executionModel?.model)}"></div><div class="form-group"><label class="input-label" for="tutor-execution-effort">操作模型思考级别</label><select class="form-input" id="tutor-execution-effort" name="executionReasoningEffort">${effortOptions(config?.executionModel?.reasoningEffort??'high')}</select></div>${advanced('tutor-execution',config?.executionModel)}</fieldset>
-        <div class="form-group"><label class="input-label" for="tutor-model-routing">客户端默认模型模式</label><select class="form-input" id="tutor-model-routing" name="routingMode">${[['auto','Auto · 自动分工'],['mentor','固定主模型'],['execution','固定操作模型']].map(([id,label])=>`<option value="${id}" ${config?.routingMode===id||!config?.routingMode&&id==='auto'?'selected':''} ${id==='execution'&&!config?.executionModel?'disabled':''}>${label}</option>`).join('')}</select><p class="field-hint">Auto根据当前步骤分工；客户端可在本次实战授权范围内手动切换。普通网页课程使用主模型。</p></div>
-        <div class="form-group"><label class="input-label" for="tutor-model-key">API 密钥（按需）</label>
-          <input class="form-input" id="tutor-model-key" name="key" type="password" maxlength="4096" autocomplete="off"
-            placeholder="本机 Ollama 通常可以留空" value="${esc(config?.key)}">
-          <label class="tutor-model-remember"><input type="checkbox" name="remember" id="tutor-model-remember" ${rememberKey ? 'checked' : ''}>在此浏览器记住密钥</label>
-          <p class="field-hint">默认仅在当前标签页会话保留密钥。接口地址和模型名称保存在当前浏览器。</p></div>
+        <div class="form-group"><label class="input-label" for="tutor-model-url">接口地址</label><input class="form-input" id="tutor-model-url" name="baseUrl" type="url" maxlength="2048" required autocomplete="off" placeholder="http://127.0.0.1:11434/v1" value="${esc(config?.baseUrl)}"><p class="field-hint">列表中的模型使用同一兼容API地址和密钥。</p></div>
+        <div data-model-list>${modelRowsMarkup(models,primaryIndex)}</div>
+        <button type="button" class="button secondary small" data-tutor-action="add-model" ${models.length>=8?'disabled':''}>添加模型</button><p class="field-hint">最多8个不同模型。要移除主模型，请先将另一个设为主模型。思考默认高，接口不支持时可选择服务商默认；高思考通常增加等待和用量。</p>
+        <div class="form-group"><label class="input-label" for="tutor-model-key">API 密钥（按需）</label><input class="form-input" id="tutor-model-key" name="key" type="password" maxlength="4096" autocomplete="off" placeholder="本机 Ollama 通常可以留空" value="${esc(config?.key)}"><label class="tutor-model-remember"><input type="checkbox" name="remember" id="tutor-model-remember" ${rememberKey?'checked':''}>在此浏览器记住密钥</label><p class="field-hint">默认仅在当前标签页会话保留密钥。接口、模型列表和主模型保存在当前浏览器。</p></div>
         <p class="tutor-model-status" role="status" aria-live="polite"></p>
       </form>`, `
-        ${config ? '<button type="button" class="button ghost" data-tutor-action="clear-model">清除配置</button>' : ''}
-        <button type="button" class="button secondary" data-tutor-action="test-model">测试连接</button>
+        ${config?'<button type="button" class="button ghost" data-tutor-action="clear-model">清除配置</button>':''}
+        <button type="button" class="button secondary" data-tutor-action="test-model">测试全部模型</button>
         <button type="submit" class="button primary" form="tutor-model-form">保存配置</button>`);
   }
 
@@ -99,16 +95,8 @@ window.createTutorUI = function (ctx) {
   }
 
   function readModelForm(form) {
-    return provider.normalizeConfig({
-      baseUrl: form.elements.baseUrl.value,
-      model: form.elements.model.value,
-      key: form.elements.key.value,
-      reasoningEffort: form.elements.reasoningEffort.value,
-      contextWindow: Number(form.elements.contextWindow.value),
-      maxTokens: Number(form.elements.maxTokens.value),
-      routingMode: form.elements.routingMode.value,
-      ...(form.elements.dual.checked?{executionModel:{model:form.elements.executionModel.value,reasoningEffort:form.elements.executionReasoningEffort.value,contextWindow:Number(form.elements.executionContextWindow.value),maxTokens:Number(form.elements.executionMaxTokens.value)}}:{})
-    });
+    const draft=modelFormDraft(form),primary=draft.models[draft.primaryIndex];if(!primary)return null;
+    return provider.normalizeConfig({baseUrl:form.elements.baseUrl.value,key:form.elements.key.value,model:primary.model,models:draft.models});
   }
 
   function setModelConfig(config, remember) {
@@ -464,15 +452,14 @@ window.createTutorUI = function (ctx) {
   });
 
   document.addEventListener('change', event => {
-    const form=event.target.closest?.('#tutor-model-form');if(!form||form.dataset.tutorCourse!==content.id||event.target.name!=='dual')return;
-    const enabled=event.target.checked,fields=form.querySelector('#tutor-execution-fields');fields.hidden=!enabled;fields.disabled=!enabled;
-    const execution=form.elements.routingMode.querySelector('option[value="execution"]');execution.disabled=!enabled;if(!enabled&&form.elements.routingMode.value==='execution')form.elements.routingMode.value='auto';
+    const form=event.target.closest?.('#tutor-model-form');if(!form||form.dataset.tutorCourse!==content.id||event.target.name!=='primaryModel')return;
+    const draft=modelFormDraft(form);for(const row of form.querySelectorAll('[data-model-profile]'))row.querySelector('[data-tutor-action="remove-model"]').disabled=draft.models.length===1||Number(row.dataset.modelProfile)===draft.primaryIndex;
   });
 
   document.addEventListener('click', async event => {
-    const modelAction = event.target.closest('[data-tutor-action="configure-model"], [data-tutor-action="test-model"], [data-tutor-action="clear-model"]');
+    const modelAction = event.target.closest('[data-tutor-action="configure-model"], [data-tutor-action="test-model"], [data-tutor-action="clear-model"], [data-tutor-action="add-model"], [data-tutor-action="remove-model"]');
     const action = modelAction?.dataset.tutorAction;
-    if (action === 'configure-model' || action === 'test-model' || action === 'clear-model') {
+    if (['configure-model','test-model','clear-model','add-model','remove-model'].includes(action)) {
       if (action === 'configure-model') {
         if (isCurrent() || (content.slug === 'meeting' && location.hash === '#/settings')) showModelSettings();
         return;
@@ -480,6 +467,12 @@ window.createTutorUI = function (ctx) {
       const form = document.getElementById('tutor-model-form');
       if (!form || form.dataset.tutorCourse !== content.id) return;
       const status = form.querySelector('.tutor-model-status');
+      if(action==='add-model'||action==='remove-model'){
+        const draft=modelFormDraft(form);let primary=draft.primaryIndex;
+        if(action==='add-model'){if(draft.models.length>=8)return;draft.models.push({model:'',reasoningEffort:'high',contextWindow:262144,maxTokens:8192});}
+        else{const index=Number(modelAction.dataset.modelIndex);if(!Number.isInteger(index)||index<0||index>=draft.models.length||draft.models.length===1||index===primary)return;draft.models.splice(index,1);if(index<primary)primary--;}
+        refreshModelRows(form,draft.models,primary);status.textContent='';return;
+      }
       if (action === 'clear-model') {
         try {
           setModelConfig(null, false);
@@ -498,7 +491,7 @@ window.createTutorUI = function (ctx) {
       modelAction.disabled = true;
       status.textContent = '正在向模型发送测试消息…';
       try {
-        const selected=[config,...(config.executionModel?[{...config,...config.executionModel}]:[])];
+        const selected=config.models.map(profile=>({...config,...profile}));
         const tested=[];for(const profile of selected){await provider.testConnection(profile,{timeoutMs:120000,idleTimeoutMs:120000});tested.push(profile.model+'（'+({high:'高',medium:'中',low:'低',default:'服务商默认'}[profile.reasoningEffort])+'）');}
         status.textContent = '连接成功，' + tested.join('、') + ' 已回复。';
       } catch (error) {

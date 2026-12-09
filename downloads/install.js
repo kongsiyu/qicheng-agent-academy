@@ -1,7 +1,7 @@
 /* Same-origin release metadata gates links; this page never probes or opens the native client. */
 (function(root,factory){const api=factory(root);if(typeof module==='object'&&module.exports)module.exports=api;else{root.AcademyHarnessDownload=api;if(root.document?.querySelector('[data-harness-download-page]'))api.mount();}})(typeof globalThis!=='undefined'?globalThis:this,function(root){
   'use strict';
-  const PLUGIN='0.5.0',HARNESS='0.2.2-rc.5',FILE='qicheng-harness-academy-'+PLUGIN+'-dsh-'+HARNESS+'-offline.zip';
+  const PLUGIN='0.6.0',HARNESS='0.2.2-rc.5',FILE='qicheng-harness-academy-'+PLUGIN+'-dsh-'+HARNESS+'-offline.zip';
   const unavailable=()=>Error('暂时无法确认学院安装包，当前未提供下载。请稍后重试；已安装的同学可以直接回课程连接客户端。');
   function validate(manifest,sums){
     if(!manifest||typeof manifest!=='object'||Array.isArray(manifest)||manifest.schemaVersion!==1||manifest.pluginVersion!==PLUGIN||manifest.harnessVersion!==HARNESS||manifest.file!==FILE||typeof manifest.sha256!=='string'||!/^[a-f0-9]{64}$/.test(manifest.sha256)||!Number.isSafeInteger(manifest.size)||manifest.size<1||manifest.size>1024*1024*1024||typeof manifest.publishedAt!=='string'||!Number.isFinite(Date.parse(manifest.publishedAt))||new Date(manifest.publishedAt).toISOString()!==manifest.publishedAt||!Array.isArray(manifest.verifiedPlatforms)||!manifest.verifiedPlatforms.includes('darwin-arm64')||typeof sums!=='string'||sums.length>16384)throw unavailable();

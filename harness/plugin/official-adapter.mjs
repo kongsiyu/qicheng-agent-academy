@@ -7,6 +7,7 @@ import * as completions from '@earendil-works/pi-ai/api/openai-completions';
 import {describeModelConfig,selectModelRoute,remoteRequestOptions,routeDiagnostic} from './core/model-routing.mjs';
 
 export const PROVIDER='qicheng-academy';
+const nativeEfforts=[{id:'default',name:'服务商默认',description:'不向接口发送思考级别参数。'},{id:'low',name:'低'},{id:'medium',name:'中'},{id:'high',name:'高'}];
 const noCredentials={read:async()=>undefined,list:async()=>[],modify:async()=>{throw Error('学院会话不写入通用凭据。');},delete:async()=>{}};
 const reasoningRejection='模型服务未接受本次请求或思考级别。已有文件保留；请在统一模型设置中测试所选级别，接口不支持时选择“服务商默认”，不会自动降档。';
 function delegate(config,ctx){
@@ -22,11 +23,15 @@ export class AcademyAdapter extends LlmAdapter {
   #vault;#ctx;#onRoute;
   constructor(vault,ctx,{onRoute}={}){super();this.#vault=vault;this.#ctx=ctx;this.#onRoute=onRoute;}
   providerInfo(){return {id:PROVIDER,name:'启程学院 · 本次实战'};}
-  async listModels(){return this.#vault.models().map(id=>{const descriptor=describeModelConfig(this.#vault.modelConfig(id));return {provider:PROVIDER,id,name:id,inputModalities:descriptor.vision?['text','image']:['text'],description:'仅本次实战授权的逻辑模型；上下文与图像声明来自本次配置，实际长窗和视觉效果需单独验证。价格以服务商账单为准。'};});}
-  async resolveModel(provider,model){if(provider!==PROVIDER||!this.#vault.models().includes(model))throw new LlmError('本次实战没有可用模型授权。','MISSING_CREDENTIAL');const descriptor=describeModelConfig(this.#vault.modelConfig(model));return delegate({model,baseUrl:'https://descriptor.invalid/v1',key:'',contextWindow:descriptor.contextWindow,maxTokens:descriptor.maxTokens,vision:descriptor.vision,reasoningEffort:'default'},this.#ctx).resolveModel(provider,model);}
+  async listModels(){return this.#vault.models().map(id=>{const descriptor=describeModelConfig(this.#vault.modelConfig(id));return {provider:PROVIDER,id,name:id,inputModalities:descriptor.vision?['text','image']:['text'],description:'学院实战已配置模型；请求仍须匹配当前实战授权。上下文与图像声明来自配置，实际长窗和视觉效果需单独验证。价格以服务商账单为准。'};});}
+  async resolveModel(provider,model){if(provider!==PROVIDER||!this.#vault.models().includes(model))throw new LlmError('本次实战没有可用模型授权。','MISSING_CREDENTIAL');const descriptor=describeModelConfig(this.#vault.modelConfig(model)),resolved=await delegate({model,baseUrl:'https://descriptor.invalid/v1',key:'',contextWindow:descriptor.contextWindow,maxTokens:descriptor.maxTokens,vision:descriptor.vision,reasoningEffort:'default'},this.#ctx).resolveModel(provider,model);return {...resolved,name:model,reasoning:{defaultEffort:descriptor.primary.reasoningEffort,efforts:nativeEfforts.map(value=>({...value}))}};}
   async *stream(options){
     let permit;try{permit=this.#vault.authorize(options);}catch{throw new LlmError('此会话没有本次实战的模型授权，请回Web续做。','MISSING_CREDENTIAL');}
-    const route=selectModelRoute(permit.config,options),inner=delegate({...permit.config,...route.profile},this.#ctx),secret=permit.config.key;
+    // The official compactor deliberately sends only its last answered model,
+    // without a reasoning effort. The coordinator supplies this session's
+    // authorized live Native selection for that auxiliary call only.
+    const selected=options.purpose==='compaction'?permit.compactionSelection:undefined,routingOptions=selected?{...options,model:selected.model,reasoningEffort:selected.reasoningEffort}:options;
+    const route=selectModelRoute(permit.config,routingOptions),inner=delegate({...permit.config,...route.profile},this.#ctx),secret=permit.config.key;
     try{const observation=this.#onRoute?.(routeDiagnostic(permit,options,route));if(observation&&typeof observation.then==='function')Promise.resolve(observation).catch(()=>{});}catch{}
     const scrub=value=>{if(typeof value==='string')return secret?value.split(secret).join('[凭据已隐藏]'):value;if(Array.isArray(value))return value.map(scrub);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,scrub(v)]));return value;};
     try{for await(const chunk of inner.stream(remoteRequestOptions(options,route))){this.#vault.authorize(options);const safe=scrub(chunk);if(safe.type==='usage'){delete safe.usage.cost;delete safe.usage.totalCost;delete safe.usage.price;}if(safe.type==='finish'&&safe.reason?.kind==='error'&&['INVALID_REQUEST','UNSUPPORTED_REASONING_EFFORT'].includes(safe.reason.failure?.code)&&route.profile.reasoningEffort!=='default')safe.reason.failure.message=reasoningRejection;else if(safe.type==='finish'&&safe.reason?.kind==='error'&&safe.reason.failure?.code==='INVALID_REQUEST'&&JSON.stringify(options.messages).includes('"image"'))safe.reason.failure.message='当前Web模型未能接受截图请求。已有源码和DOM检查仍保留；视觉尚未验证，请用支持图像的模型在Web重新授权。';yield safe;}}

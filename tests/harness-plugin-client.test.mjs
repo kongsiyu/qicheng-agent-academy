@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source=await fs.readFile(new URL('../harness/plugin/client.js',import.meta.url),'utf8');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-const validRun=(extra={})=>({id:'run-A',sessionId:'session-A',title:'Explicit course fixture',navigationId:'nav-A',ready:true,status:'needs_input',routingMode:'auto',modeCanChange:true,modelProfiles:{mentor:{model:'gpt-6-luna',reasoningEffort:'high'},execution:{model:'gpt-6.1-terra',reasoningEffort:'high'}},...extra});
+const validRun=(extra={})=>({id:'run-A',sessionId:'session-A',title:'Explicit course fixture',navigationId:'nav-A',ready:true,status:'needs_input',selectedModel:'gpt-6-luna',primaryModel:'gpt-6-luna',modelCanChange:true,models:[{model:'gpt-6-luna',reasoningEffort:'high'},{model:'gpt-6.1-terra',reasoningEffort:'high'},{model:'qwen-vision-pro',reasoningEffort:'medium'}],...extra});
 
 async function clientFixture(initial,{post}={}){
   let state=initial,plugin,activeHooks;const slots=new Map(),hooks=new Map(),calls=[],intervals=[],opened=[];
@@ -21,7 +21,6 @@ async function clientFixture(initial,{post}={}){
   return {calls,opened,slots,render,async update(next){state=next;await intervals[0]();},get state(){return state;},set state(next){state=next;}};
 }
 function descendants(tree){const result=[];function visit(node){if(!node||typeof node!=='object')return;result.push(node);for(const child of node.children||[])visit(child);}visit(tree);return result;}
-const control=(tree,label)=>descendants(tree).find(node=>node.tag==='select'&&node.props['aria-label']===label);
 
 test('Harness settings retain version and update guidance when the local bridge cannot start',async()=>{
   const state={mode:'local',connected:false,pluginVersion:'0.3.0',harnessVersion:'0.2.2-rc.5',error:'本机8830端口已被其它程序占用。',device:{},runs:[]};
@@ -37,36 +36,25 @@ test('Harness settings retain version and update guidance when the local bridge 
   const update=nodes.find(node=>node.tag==='a');assert.equal(update.props.href,'https://learn.weavcloud.com/downloads/#update');assert.equal(update.props.target,'_blank');assert.equal(update.props.rel,'noopener noreferrer');
 });
 
-test('authorized session composer controls default to Auto and send only the owned session routing choice',async()=>{
-  const run=validRun(),base={mode:'local',connected:true,runs:[run]};
-  const f=await clientFixture(base,{post:async call=>{assert.equal(call.options.credentials,'same-origin');assert.deepEqual(call.body,{action:'set-routing-mode',mode:'execution',sessionId:'session-A'});f.state={...base,runs:[{...run,routingMode:'execution'}]};return {ok:true,json:async()=>f.state};}});
-  assert.equal(f.slots.get('conversation.composer.dock').slot.id,'qicheng-academy-models');assert.deepEqual(f.opened,['session-A']);
-  const face=()=>f.render('conversation.composer.dock',{sessionId:'session-A'}),initial=face(),select=control(initial,'本次实战模型分工');assert.equal(select.props.value,'auto');assert.equal(select.props.disabled,false);assert.deepEqual(select.children.filter(Boolean).map(option=>option.props.value),['auto','mentor','execution']);
-  assert.ok(JSON.stringify(initial).includes('gpt-6-luna'));assert.ok(JSON.stringify(initial).includes('gpt-6.1-terra'));assert.ok(JSON.stringify(initial).includes('思考：带教高 · 操作高'));
-  select.props.onChange({target:{value:'execution'}});await settle();assert.equal(control(face(),'本次实战模型分工').props.value,'execution');assert.ok(JSON.stringify(face()).includes('仅影响本次实战的后续请求'));
-  assert.equal(f.calls.filter(call=>call.options.method==='POST').length,1);assert.equal(JSON.stringify(f.calls.at(-1).body).includes('key'),false);
-  const ordinary=f.render('conversation.composer.dock',{sessionId:'ordinary-session'});assert.equal(ordinary,null,'ordinary and unowned sessions get no Academy control or model names');
-});
-
-test('both reasoning selectors show the effective profile and update only the selected role on the current run',async()=>{
-  const run=validRun(),base={mode:'local',connected:true,runs:[run]},posts=[];
-  const f=await clientFixture(base,{post:async call=>{posts.push(call.body);const profile={...run.modelProfiles.execution,reasoningEffort:call.body.effort};f.state={...base,runs:[{...run,modelProfiles:{...run.modelProfiles,execution:profile}}]};return {ok:true,json:async()=>f.state};}});
-  const face=()=>f.render('conversation.composer.dock',{sessionId:'session-A'}),execution=control(face(),'操作／看图模型思考级别');assert.equal(control(face(),'带教模型思考级别').props.value,'high');assert.equal(execution.props.value,'high');assert.deepEqual(execution.children.map(option=>option.props.value),['default','low','medium','high']);
-  execution.props.onChange({target:{value:'medium'}});await settle();assert.deepEqual(posts,[{action:'set-reasoning-effort',role:'execution',effort:'medium',sessionId:'session-A'}]);assert.equal(control(face(),'操作／看图模型思考级别').props.value,'medium');assert.equal(control(face(),'带教模型思考级别').props.value,'high');
-  assert.ok(JSON.stringify(face()).includes('更新网页授权会重新应用全站设置'));
-});
-
-test('running, expired, single-model and foreign sessions cannot gain a second model through the client controls',async()=>{
+test('the plugin leaves model and thinking selection to the existing Native menu without a second composer control',async()=>{
   const run=validRun(),f=await clientFixture({mode:'local',connected:true,runs:[run]});
-  await f.update({...f.state,runs:[{...run,modeCanChange:false,status:'running'}]});const busy=f.render('conversation.composer.dock',{sessionId:'session-A'});for(const node of descendants(busy).filter(node=>node.tag==='select'))assert.equal(node.props.disabled,true);control(busy,'本次实战模型分工').props.onChange({target:{value:'execution'}});await settle();assert.equal(f.calls.filter(call=>call.options.method==='POST').length,0);
-  await f.update({...f.state,runs:[{...run,modelProfiles:undefined,ready:false}]});assert.equal(f.render('conversation.composer.dock',{sessionId:'session-A'}),null,'expired authorization does not expose its previous models');
-  await f.update({...f.state,runs:[{...run,modelProfiles:{mentor:run.modelProfiles.mentor,execution:null}}]});const single=f.render('conversation.composer.dock',{sessionId:'session-A'}),select=control(single,'本次实战模型分工');assert.deepEqual(select.children.filter(Boolean).map(option=>option.props.value),['auto','mentor']);assert.equal(control(single,'操作／看图模型思考级别'),undefined);select.props.onChange({target:{value:'execution'}});await settle();assert.equal(f.calls.filter(call=>call.options.method==='POST').length,0,'synthetic events cannot invent an execution profile');
-  assert.equal(f.render('conversation.composer.dock',{sessionId:'foreign-session'}),null);
+  assert.deepEqual([...f.slots.keys()],['settings.section'],'no composer.dock, model-picker or reasoning-picker override is registered');assert.deepEqual(f.opened,['session-A']);
+  const settings=f.render('settings.section'),nodes=descendants(settings),text=JSON.stringify(settings);assert.equal(nodes.some(node=>node.tag==='select'),false);assert.equal(nodes.some(node=>Object.hasOwn(node.props,'data-academy-model-controls')),false);assert.equal(nodes.some(node=>Object.hasOwn(node.props,'data-academy-reasoning')),false);
+  assert.ok(text.includes('会话输入框的模型菜单中选择模型和思考级别'));assert.ok(text.includes('本项实战：gpt-6-luna · 思考高'));assert.equal(text.includes('Auto'),false);assert.equal(text.includes('操作／看图'),false);assert.equal(f.calls.some(call=>call.options.method==='POST'),false,'rendering and polling do not create an alternative selection request');
 });
 
-test('a pending change disables all controls and a rejected host change keeps the original selection',async()=>{
-  const run=validRun(),base={mode:'local',connected:true,runs:[run]};let release;const gate=new Promise(resolve=>{release=resolve;});
-  const f=await clientFixture(base,{post:async()=>{await gate;return {ok:false,json:async()=>({error:'本轮仍在执行，请停止后再切换。'})};}});
-  const face=()=>f.render('conversation.composer.dock',{sessionId:'session-A'});control(face(),'本次实战模型分工').props.onChange({target:{value:'mentor'}});for(const node of descendants(face()).filter(node=>node.tag==='select'))assert.equal(node.props.disabled,true);release();await settle();assert.equal(control(face(),'本次实战模型分工').props.value,'auto');assert.ok(JSON.stringify(face()).includes('本轮仍在执行，请停止后再切换。'));assert.equal(control(face(),'本次实战模型分工').props.disabled,false);
-  const settings=f.render('settings.section');assert.ok(control(settings,'本次实战模型分工'),'the same bounded control is also available on the existing Academy settings run card');
+test('read-only settings follow the actual selected Native model and its independent reasoning profile',async()=>{
+  const run=validRun(),f=await clientFixture({mode:'local',connected:true,runs:[run]});
+  const summary=()=>descendants(f.render('settings.section')).find(node=>node.props['data-academy-model-summary']==='session-A');
+  assert.ok(JSON.stringify(summary()).includes('gpt-6-luna · 思考高'));
+  await f.update({...f.state,runs:[{...run,selectedModel:'qwen-vision-pro'}]});assert.ok(JSON.stringify(summary()).includes('qwen-vision-pro · 思考中'));assert.equal(JSON.stringify(summary()).includes('gpt-6-luna'),false,'the former main model is not shown as the current execution model');
+  await f.update({...f.state,runs:[{...run,selectedModel:'gpt-6.1-terra',selectedReasoningEffort:'low'}]});assert.ok(JSON.stringify(summary()).includes('gpt-6.1-terra · 思考低'),'Native temporary effort takes precedence over the Web high default');
+  await f.update({...f.state,runs:[{...run,selectedModel:'gpt-6.1-terra',selectedReasoningEffort:'default'}]});assert.ok(JSON.stringify(summary()).includes('gpt-6.1-terra · 思考服务商默认'));assert.equal(f.calls.some(call=>call.options.method==='POST'),false);assert.deepEqual(f.opened,['session-A'],'routine updates never open another session or discard its history');
+});
+
+test('unavailable or expired runs do not expose stale model summaries and settings preserve ordinary session navigation',async()=>{
+  const run=validRun(),f=await clientFixture({mode:'local',connected:true,runs:[{...run,ready:false}]});
+  let tree=f.render('settings.section');assert.equal(descendants(tree).some(node=>Object.hasOwn(node.props,'data-academy-model-summary')),false);assert.equal(JSON.stringify(tree).includes('gpt-6-luna'),false);assert.deepEqual(f.opened,[]);
+  const open=descendants(tree).find(node=>node.tag==='button'&&node.children.includes('打开这项实战'));assert.ok(open);open.props.onClick();assert.deepEqual(f.opened,['session-A'],'opening a preserved session does not grant a model or send a message');
+  await f.update({...f.state,runs:[]});tree=f.render('settings.section');assert.equal(JSON.stringify(tree).includes('gpt-6.1-terra'),false);assert.equal(f.calls.some(call=>call.options.method==='POST'),false);
 });

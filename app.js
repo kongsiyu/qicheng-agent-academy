@@ -221,7 +221,7 @@
   function modelSettingsSummary(){
     try{const settings=window.AcademyTutorProvider?.readStoredConfig(localStorage,window.sessionStorage);if(!settings)return '<p class="field-hint">尚未配置模型。课程、首页、网页实战和客户端共用一份配置。</p>';
       const effort=value=>({high:'高',medium:'中',low:'低',default:'服务商默认'}[value]||'高');
-      return `<p class="field-hint">主模型：${esc(settings.model)} · 思考${effort(settings.reasoningEffort)}</p>${settings.executionModel?`<p class="field-hint">操作／看图：${esc(settings.executionModel.model)} · 思考${effort(settings.executionModel.reasoningEffort)} · 客户端${({auto:'Auto',mentor:'固定主模型',execution:'固定操作模型'})[settings.routingMode]}</p>`:'<p class="field-hint">客户端沿用主模型，可在模型设置中增加操作／看图模型。</p>'}`;
+      return `<p class="field-hint">主模型：${esc(settings.model)} · 思考${effort(settings.reasoningEffort)}</p><p class="field-hint">已配置 ${settings.models.length} 个模型。网页使用主模型，客户端实战可手动选择。</p>`;
     }catch{return '<p class="field-hint">模型配置暂时无法读取，可打开设置核对；原配置仍保留。</p>';}
   }
   window.addEventListener('academy-model-config-changed',()=>{if(location.hash==='#/settings'){const summary=main.querySelector('[data-model-settings-summary]');if(summary)summary.innerHTML=modelSettingsSummary();}});
