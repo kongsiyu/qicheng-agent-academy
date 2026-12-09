@@ -66,7 +66,7 @@
     for(const key of Reflect.ownKeys(raw))if(typeof raw[key]!=='string'||raw[key]!==metadata[key])fail('mismatch');
   }
   function normalizeConfig(raw,strict=false){
-    if(!plain(raw))fail('config');if(strict)fields(raw,['baseUrl','model','key','protocol','contextWindow','maxTokens','vision','reasoningEffort','routingMode','executionModel'],['baseUrl','model','key','protocol'],'config');
+    if(!plain(raw))fail('config');if(strict)fields(raw,['baseUrl','model','key','protocol','contextWindow','maxTokens','vision','reasoningEffort','models','routingMode','executionModel'],['baseUrl','model','key','protocol'],'config');
     const address=property(raw,'baseUrl'),modelValue=property(raw,'model'),keyValue=property(raw,'key'),protocol=property(raw,'protocol');
     if(typeof address!=='string'||address.length>2048||typeof modelValue!=='string'||keyValue!=null&&typeof keyValue!=='string'||protocol!==undefined&&protocol!=='openai-completions')fail('config');
     const model=modelValue.trim(),key=(keyValue||'').trim();
@@ -83,10 +83,18 @@
       for(const [name,min,max]of [['contextWindow',262144,2097152],['maxTokens',1024,32768]]){const v=property(value,name);if(v!==undefined){if(!Number.isSafeInteger(v)||v<min||v>max)fail('config');result[name]=v;}}
       const vision=property(value,'vision');if(vision!==undefined){if(typeof vision!=='boolean')fail('config');result.vision=vision;}
       const effort=property(value,'reasoningEffort');if(effort!==undefined){if(!['default','low','medium','high'].includes(effort))fail('config');result.reasoningEffort=effort;}
-      return result;
+      if(result.contextWindow!==undefined&&result.maxTokens!==undefined&&result.maxTokens>=result.contextWindow)fail('config');return result;
     }
     Object.assign(settings,profile(raw));const execution=property(raw,'executionModel');if(execution!==undefined)settings.executionModel=profile(execution,true);
     const routingMode=property(raw,'routingMode');if(routingMode!==undefined){if(!['auto','mentor','execution'].includes(routingMode)||routingMode==='execution'&&!settings.executionModel)fail('config');settings.routingMode=routingMode;}
+    const models=property(raw,'models');if(models!==undefined){
+      if(execution!==undefined||routingMode!==undefined||!Array.isArray(models)||models.length<1||models.length>8||Reflect.ownKeys(models).length!==models.length+1)fail('config');
+      const seen=new Set(),profiles=[];
+      for(let index=0;index<models.length;index++){const descriptor=Object.getOwnPropertyDescriptor(models,index);if(!descriptor||descriptor.get||descriptor.set)fail('config');const value=profile(descriptor.value,true);if(seen.has(value.model))fail('config');seen.add(value.model);profiles.push({model:value.model,reasoningEffort:value.reasoningEffort??'high',contextWindow:value.contextWindow??262144,maxTokens:value.maxTokens??8192,...(value.vision===undefined?{}:{vision:value.vision})});}
+      const primary=profiles.find(value=>value.model===model);if(!primary)fail('config');
+      for(const name of ['reasoningEffort','contextWindow','maxTokens','vision']){const top=property(raw,name);if(top!==undefined&&top!==primary[name])fail('config');if(primary[name]!==undefined)settings[name]=primary[name];}
+      settings.models=profiles;
+    }
     return settings;
   }
   const aad=metadata=>new TextEncoder().encode(JSON.stringify(metadata));

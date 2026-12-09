@@ -74,39 +74,39 @@
   function normalizeConfig(raw) {
     if (typeof raw?.baseUrl !== 'string' || typeof raw.model !== 'string' ||
         (raw.key != null && typeof raw.key !== 'string')) return null;
-    const model = raw.model.trim();
-    const key = (raw.key || '').trim();
+    const model = raw.model.trim(), key = (raw.key || '').trim();
     if (!model || model.length > 200 || key.length > 4096 || /[\u0000-\u001f\u007f]/.test(model + key)) return null;
-    const profile = (value, execution = false) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-      const reasoningEffort = value.reasoningEffort === undefined ? 'high' : value.reasoningEffort;
-      const contextWindow = value.contextWindow === undefined ? 262144 : value.contextWindow, maxTokens = value.maxTokens === undefined ? 8192 : value.maxTokens;
-      if (!REASONING_EFFORTS.has(reasoningEffort) || !Number.isSafeInteger(contextWindow) || contextWindow < 262144 || contextWindow > 2097152 ||
-          !Number.isSafeInteger(maxTokens) || maxTokens < 1024 || maxTokens > 32768 || maxTokens >= contextWindow) return null;
-      if (execution && (typeof value.model !== 'string' || !value.model.trim() || value.model.trim().length > 200 || /[\u0000-\u001f\u007f]/.test(value.model))) return null;
-      return {...(execution ? {model:value.model.trim()} : {}), reasoningEffort, contextWindow, maxTokens};
+    const profile = value => {
+      if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.model !== 'string') return null;
+      const name=value.model.trim(),reasoningEffort=value.reasoningEffort===undefined?'high':value.reasoningEffort;
+      const contextWindow=value.contextWindow===undefined?262144:value.contextWindow,maxTokens=value.maxTokens===undefined?8192:value.maxTokens;
+      if(!name||name.length>200||/[\u0000-\u001f\u007f]/.test(name)||!REASONING_EFFORTS.has(reasoningEffort)||!Number.isSafeInteger(contextWindow)||contextWindow<262144||contextWindow>2097152||!Number.isSafeInteger(maxTokens)||maxTokens<1024||maxTokens>32768||maxTokens>=contextWindow)return null;
+      return {model:name,reasoningEffort,contextWindow,maxTokens};
     };
-    const primary = profile(raw), execution = raw.executionModel == null ? null : profile(raw.executionModel, true);
-    const routingMode = raw.routingMode === undefined ? 'auto' : raw.routingMode;
-    if (!primary || raw.executionModel != null && !execution || !['auto', 'mentor', 'execution'].includes(routingMode) || routingMode === 'execution' && !execution) return null;
+    let models;
+    if(Object.hasOwn(raw,'models')){
+      if(!Array.isArray(raw.models)||raw.models.length<1||raw.models.length>8)return null;
+      models=raw.models.map(profile);if(models.some(value=>!value)||new Set(models.map(value=>value.model)).size!==models.length)return null;
+    }else{
+      const primary=profile(raw);if(!primary)return null;models=[primary];
+      if(raw.executionModel!=null){const old=profile(raw.executionModel);if(!old)return null;if(old.model!==model)models.push(old);}
+    }
+    const primary=models.find(value=>value.model===model);if(!primary)return null;
     try {
       const url = new URL(raw.baseUrl.trim());
       const allowedProtocol = url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname));
       if (!allowedProtocol || url.username || url.password || url.search || url.hash) return null;
       const path = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '').replace(/\/+$/, '');
-      return { baseUrl: url.origin + path, model, key, ...primary, executionModel:execution, routingMode };
-    } catch {
-      return null;
-    }
+      return {baseUrl:url.origin+path,key,...primary,models};
+    } catch { return null; }
   }
 
-  // Read the one shared configuration without rewriting learner storage. An
-  // explicit null is a saved single-model choice, so old per-course overrides
-  // cannot silently re-enable a second model after the user disabled it.
+  // Read-only migration. An explicit model list is authoritative, including a
+  // one-model list, and can never silently revive old per-course preferences.
   function readStoredConfig(local, session) {
     try {
       let raw=JSON.parse(local.getItem('qicheng.tutor.model.v1')||'null');if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
-      if(!Object.hasOwn(raw,'executionModel')){
+      if(!Object.hasOwn(raw,'models')&&!Object.hasOwn(raw,'executionModel')){
         let old;try{old=JSON.parse(local.getItem('qicheng.harness.models.v1')||'null')?.['rental-home-setup'];}catch{}
         if(old?.dual===true&&typeof old.execution==='string'&&old.execution.trim()){
           const candidate={...raw,...(raw.contextWindow===undefined&&Number.isSafeInteger(old.contextWindow)?{contextWindow:old.contextWindow}:{}),...(raw.maxTokens===undefined&&Number.isSafeInteger(old.maxTokens)?{maxTokens:old.maxTokens}:{}),executionModel:{model:old.execution,reasoningEffort:old.executionReasoningEffort??'high',contextWindow:old.executionContextWindow??262144,maxTokens:old.executionMaxTokens??8192}};

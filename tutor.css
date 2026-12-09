@@ -594,3 +594,8 @@ button.text-link { border: 0; background: none; padding: 0; cursor: pointer; fon
   .course-interest-options { grid-template-columns: minmax(0,1fr); }
   .course-result-count { line-height: 1.8; }
 }
+
+.tutor-model-profile { margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:12px; min-width:0; }
+.tutor-model-profile > legend { padding:0 6px; font-size:.875rem; font-weight:600; }
+.tutor-model-profile-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.tutor-model-profile-heading label { display:flex; gap:8px; align-items:center; font-size:.8125rem; }

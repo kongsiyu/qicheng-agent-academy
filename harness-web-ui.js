@@ -30,11 +30,11 @@ function createHarnessCourseUI(ctx,courseId){
   const active=()=>location.hash.split('/').slice(0,3).join('/')===route,device=()=>bootstrap?.devices?.[0];
   let modelChoicesChanged=false;
   function baseConfig(){try{const provider=window.AcademyTutorProvider;if(provider?.readStoredConfig)return provider.readStoredConfig(localStorage,sessionStorage);const stored=JSON.parse(localStorage.getItem(modelKey)||'null');return provider?.normalizeConfig(stored&&{...stored,key:stored.key||sessionStorage.getItem(modelKey)||''})||null;}catch{return null;}}
-  function config(){const settings=baseConfig();if(!settings)return null;const {executionModel,...shared}=settings;return {...shared,...(executionModel?{executionModel}: {})};}
-  function modelSignature(){const m=config();return JSON.stringify(m?{mentor:m.model,reasoningEffort:m.reasoningEffort??'high',contextWindow:m.contextWindow??262144,maxTokens:m.maxTokens??8192,routingMode:m.routingMode??'auto',executionModel:m.executionModel||null}:null);}
+  function config(){return baseConfig();}
+  function modelSignature(){const m=config();return JSON.stringify(m?{model:m.model,models:m.models}:null);}
   function appliedModels(runId){try{return JSON.parse(localStorage.getItem('qicheng.harness.model-grants.v1')||'{}')[runId];}catch{return undefined;}}
   function rememberAppliedModels(runId){try{let records=JSON.parse(localStorage.getItem('qicheng.harness.model-grants.v1')||'{}');if(!records||typeof records!=='object'||Array.isArray(records))records={};records[runId]=modelSignature();localStorage.setItem('qicheng.harness.model-grants.v1',JSON.stringify(Object.fromEntries(Object.entries(records).slice(-100))));}catch{}modelChoicesChanged=false;}
-  function modelsMarkup(){const settings=config(),effort=value=>({high:'高',medium:'中',low:'低',default:'服务商默认'}[value]||'高');return `<section class="harness-model-options" data-harness-shared-models><strong>模型配置 · 全站共用</strong>${settings?`<p>主模型：${esc(settings.model)} · 思考${effort(settings.reasoningEffort)}</p>${settings.executionModel?`<p>操作／看图：${esc(settings.executionModel.model)} · 思考${effort(settings.executionModel.reasoningEffort)}</p>`:'<p>客户端使用主模型；可在同一设置中增加操作／看图模型。</p>'}<p class="field-hint">客户端默认Auto分工，也可在当前实战中手动固定模型及思考级别。修改全站设置后，已有实战需更新本次授权。</p>`:'<p>课程、首页、网页实战与客户端共用同一套接口、密钥和模型设置。</p>'}<button type="button" class="button secondary small" data-harness-action="model">${settings?'模型设置':'配置模型'}</button></section>`;}
+  function modelsMarkup(){const settings=config(),effort=value=>({high:'高',medium:'中',low:'低',default:'服务商默认'}[value]||'高');return `<section class="harness-model-options" data-harness-shared-models><strong>模型配置 · 全站共用</strong>${settings?`<p>网页主模型：${esc(settings.model)} · 思考${effort(settings.reasoningEffort)}</p><p>已配置${settings.models.length}个模型，客户端可在本次实战中选择。</p><p class="field-hint">网页课程使用主模型；客户端默认使用主模型，手动选择后保持所选模型。修改模型列表后，已有实战需更新本次授权。</p>`:'<p>课程、首页、网页实战与客户端共用同一套接口、密钥和模型设置。</p>'}<button type="button" class="button secondary small" data-harness-action="model">${settings?'模型设置':'配置模型'}</button></section>`;}
   function safeMessage(failure){const message=String(failure?.message||'这一步尚未完成。'),secret=config()?.key;return secret&&message.includes(secret)?'这一步尚未完成，敏感诊断已隐藏。':message.slice(0,500);}
   function localTime(value){const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString('zh-CN',{hour12:false}):'尚未同步';}
   const liveRun=()=>connected&&run&&selectedBridge===bridgeId;
@@ -60,7 +60,7 @@ function createHarnessCourseUI(ctx,courseId){
   function pluginUpdateMarkup(){
     const installed=pluginInfo?.pluginVersion;let title='学院插件更新',message='连接时会核对已安装插件与本课是否兼容。';
     if(updateReason==='course'){title='需要更新学院插件';message=(installed?'已安装 '+installed+'，':'已连接的旧插件')+'尚未支持当前版本的这门实战。即使版本号相同，也需要更新课程内容。';}
-    else if(updateReason==='models'){title='需要更新学院插件';message='这台客户端尚未支持统一模型配置、思考级别和Auto切换。请安装学院插件0.5.0或更新版本，重启后重新连接；原实战与成果保留。';}
+    else if(updateReason==='models'){title='需要更新学院插件';message='这台客户端尚未支持多个模型与客户端手动选择。请安装学院插件0.6.0或更新版本，重启后重新连接；原实战与成果保留。';}
     else if(updateReason==='protocol'){title='插件连接协议不兼容';message='请下载匹配的学院插件，完全退出Harness后安装并重开，再回这里连接。';}
     else if(connectionFailed&&!connected){title='暂时无法读取插件版本';message='旧插件、客户端未启动或本地网络访问未获允许都可能导致连接失败。请先查看“设置 → 启程学院”；已安装旧版可从下方更新。';}
     else if(pluginInfo){
@@ -83,7 +83,7 @@ function createHarnessCourseUI(ctx,courseId){
       if(data?.protocol!=='qicheng-harness/1'||data.mode!=='local'||typeof data.bridgeId!=='string'||!data.bridgeId||typeof data.bridgeToken!=='string'||data.bridgeToken.length<24||data.bridgeToken.length>256||!Number.isFinite(Date.parse(data.tokenExpiresAt))||Date.parse(data.tokenExpiresAt)<=Date.now()||!Array.isArray(data.devices)||data.devices.length!==1||data.devices[0]?.status!=='confirmed'){updateReason='protocol';throw Error('本机学院插件的连接协议不兼容，请下载与更新学院插件后重试。');}
       pluginInfo={pluginVersion:stableVersion(data.pluginVersion)};connectionFailed=false;
       if(!Array.isArray(data.courses)||!data.courses.some(item=>item?.id===course?.id&&item.version===course.version)){updateReason='course';throw Error('本机学院插件'+(pluginInfo.pluginVersion?' '+pluginInfo.pluginVersion:'')+'尚未支持当前版本的这门实战，请下载与更新学院插件，完全退出并重新打开Harness后重试。原实战和成果仍保留。');}
-      if(data.modelConfigVersion!==2){updateReason='models';throw Error('本机学院插件尚未支持统一模型与思考配置，请更新到0.5.0或更新版本。尚未发送本次目标、照片或模型授权，原实战和成果仍保留。');}
+      if(data.modelConfigVersion!==3){updateReason='models';throw Error('本机学院插件尚未支持统一模型与思考配置，请更新到0.6.0或更新版本。尚未发送本次目标、照片或模型授权，原实战和成果仍保留。');}
       updateReason='';
       if(!Crypto||await Crypto.fingerprint(data.devices[0].publicKeyJwk)!==data.devices[0].fingerprint)throw Error('本机客户端身份未通过核对，请重新打开客户端。');
       if(renew&&(bridgeId!==data.bridgeId||bootstrap?.devices[0]?.fingerprint!==data.devices[0].fingerprint))throw Error('本机客户端身份已变化，请重新点击连接。原缓存成果仍保留。');

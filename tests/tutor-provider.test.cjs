@@ -62,10 +62,10 @@ test('loads course-specific materials and supports every new course progression'
 
 test('requires an explicitly configured model and validates endpoint normalization', () => {
   assert.deepEqual(normalizeConfig({ ...config, key: '  local-key  ' }), {
-    baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', key: 'local-key', reasoningEffort:'default', contextWindow:262144, maxTokens:8192, executionModel:null, routingMode:'auto'
+    baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', key: 'local-key', reasoningEffort:'default', contextWindow:262144, maxTokens:8192, models:[{model:'qwen3:4b',reasoningEffort:'default',contextWindow:262144,maxTokens:8192}]
   });
   assert.deepEqual(normalizeConfig({ baseUrl: 'https://example.com/v1/chat/completions/', model: ' sample-model ' }), {
-    baseUrl: 'https://example.com/v1', model: 'sample-model', key: '', reasoningEffort:'high', contextWindow:262144, maxTokens:8192, executionModel:null, routingMode:'auto'
+    baseUrl: 'https://example.com/v1', model: 'sample-model', key: '', reasoningEffort:'high', contextWindow:262144, maxTokens:8192, models:[{model:'sample-model',reasoningEffort:'high',contextWindow:262144,maxTokens:8192}]
   });
   assert.ok(normalizeConfig({ ...config, baseUrl: 'http://[::1]:9090/v1' }));
   for (const baseUrl of [
@@ -95,22 +95,27 @@ test('tests the requested model with a small real chat request and no transcript
   assert.deepEqual(result, { model: 'sample-model' });
 });
 
-test('shared profiles default to high reasoning while validating the selected execution profile and routing mode',()=>{
+test('shared settings select one primary from a bounded unique model list and never keep role routing',()=>{
  const base={baseUrl:'https://explicit-model.invalid/v1',model:'primary'};
- const value=normalizeConfig({...base,executionModel:{model:'visual',reasoningEffort:'medium',contextWindow:524288,maxTokens:16384},routingMode:'execution'});
- assert.equal(value.reasoningEffort,'high');assert.deepEqual(value.executionModel,{model:'visual',reasoningEffort:'medium',contextWindow:524288,maxTokens:16384});assert.equal(value.routingMode,'execution');
- assert.equal(normalizeConfig(base).executionModel,null);assert.equal(normalizeConfig({...base,executionModel:null}).executionModel,null);
- for(const extra of [{reasoningEffort:'ultra'},{reasoningEffort:''},{reasoningEffort:null},{contextWindow:32768},{contextWindow:2097153},{maxTokens:100},{maxTokens:32769},{executionModel:{model:'visual',reasoningEffort:'unsupported'}},{executionModel:{model:''}},{routingMode:'execution'},{routingMode:'custom'}])assert.equal(normalizeConfig({...base,...extra}),null,JSON.stringify(extra));
+ const profiles=[{model:'primary',reasoningEffort:'medium',contextWindow:524288,maxTokens:16384},{model:'second',reasoningEffort:'low'},{model:'third'}];
+ const value=normalizeConfig({...base,models:profiles,reasoningEffort:'high',routingMode:'auto'});
+ assert.equal(value.reasoningEffort,'medium','canonical primary profile owns its mirrored parameters');assert.equal(value.contextWindow,524288);assert.equal(value.models.length,3);assert.equal(value.models[2].reasoningEffort,'high');assert.equal('routingMode' in value,false);assert.equal('executionModel' in value,false);
+ const switched=normalizeConfig({...value,model:'second'});assert.equal(switched.model,'second');assert.equal(switched.reasoningEffort,'low');assert.equal(switched.maxTokens,8192);assert.equal(switched.models.length,3);
+ const legacy=normalizeConfig({...base,executionModel:{model:'second',reasoningEffort:'low'},routingMode:'execution'});assert.deepEqual(legacy.models.map(p=>p.model),['primary','second']);assert.equal(legacy.model,'primary','an old automatic or execution mode cannot change the site primary');
+ assert.equal(normalizeConfig(base).models.length,1);assert.equal(normalizeConfig({...base,executionModel:null}).models.length,1);
+ for(const extra of [{reasoningEffort:'ultra'},{reasoningEffort:''},{reasoningEffort:null},{contextWindow:32768},{contextWindow:2097153},{maxTokens:100},{maxTokens:32769},{executionModel:{model:'second',reasoningEffort:'unsupported'}},{executionModel:{model:''}},{models:[]},{models:null},{models:[{model:'other'}]},{models:[{model:'primary'},{model:' primary '}]},{models:Array.from({length:9},(_,i)=>({model:i?'model-'+i:'primary'}))},{models:[{model:'primary',contextWindow:32768}]},{models:[{model:'primary',maxTokens:40000}]},{models:[{model:'primary',reasoningEffort:'ultra'}]}])assert.equal(normalizeConfig({...base,...extra}),null,JSON.stringify(extra));
+ assert.equal(normalizeConfig({...base,models:Array.from({length:8},(_,i)=>({model:i?'model-'+i:'primary'}))}).models.length,8);
 });
 
-test('reading shared settings can adopt an old rental execution preference without overwriting the site model or learner storage',()=>{
- const key='qicheng.tutor.model.v1',legacyKey='qicheng.harness.models.v1',raw={baseUrl:'https://explicit-model.invalid/v1',model:'site-primary'},legacy={'rental-home-setup':{mentor:'old-course-override',execution:'visual',dual:true,contextWindow:524288,executionContextWindow:1048576,executionMaxTokens:16384}};
+test('reading shared settings migrates old profiles without overwriting the primary, credentials or learner storage',()=>{
+ const key='qicheng.tutor.model.v1',legacyKey='qicheng.harness.models.v1',raw={baseUrl:'https://explicit-model.invalid/v1',model:'site-primary'},legacy={'rental-home-setup':{mentor:'old-course-override',execution:'second',dual:true,contextWindow:524288,executionContextWindow:1048576,executionMaxTokens:16384}};
  const stored=new Map([[key,JSON.stringify(raw)],[legacyKey,JSON.stringify(legacy)],['unrelated-learning','KEEP_LEARNER_RECORD']]),session=new Map([[key,'EXPLICIT_SESSION_SECRET']]);
  const read=store=>({getItem:name=>store.get(name)||null,setItem:()=>assert.fail('read API cannot write'),removeItem:()=>assert.fail('read API cannot delete')});const before=JSON.stringify([...stored]);
- const value=readStoredConfig(read(stored),read(session));assert.equal(value.model,'site-primary');assert.equal(value.key,'EXPLICIT_SESSION_SECRET');assert.equal(value.contextWindow,524288);assert.deepEqual(value.executionModel,{model:'visual',reasoningEffort:'high',contextWindow:1048576,maxTokens:16384});assert.equal(JSON.stringify([...stored]),before);
- stored.set(key,JSON.stringify({...raw,contextWindow:262144,executionModel:null}));const single=readStoredConfig(read(stored),read(session));assert.equal(single.executionModel,null);assert.equal(single.contextWindow,262144,'explicit shared fields win over legacy preference');
- stored.set(key,JSON.stringify({...raw,executionModel:{model:'shared-visual',reasoningEffort:'low'},key:'EXPLICIT_REMEMBERED_SECRET'}));assert.equal(readStoredConfig(read(stored),read(session)).executionModel.model,'shared-visual');assert.equal(readStoredConfig(read(stored),read(session)).key,'EXPLICIT_REMEMBERED_SECRET');assert.equal(stored.get('unrelated-learning'),'KEEP_LEARNER_RECORD');
- stored.set(key,JSON.stringify(raw));stored.set(legacyKey,JSON.stringify({'rental-home-setup':{dual:true,execution:'old-unsupported',executionContextWindow:32768}}));assert.equal(readStoredConfig(read(stored),read(session)).model,'site-primary');assert.equal(readStoredConfig(read(stored),read(session)).executionModel,null,'malformed legacy preferences cannot disable a valid site connection');
+ const value=readStoredConfig(read(stored),read(session));assert.equal(value.model,'site-primary');assert.equal(value.key,'EXPLICIT_SESSION_SECRET');assert.equal(value.contextWindow,524288);assert.deepEqual(value.models[1],{model:'second',reasoningEffort:'high',contextWindow:1048576,maxTokens:16384});assert.equal(JSON.stringify([...stored]),before);
+ stored.set(key,JSON.stringify({...raw,contextWindow:262144,executionModel:null}));assert.equal(readStoredConfig(read(stored),read(session)).models.length,1,'old explicit single-model choice stays single');
+ stored.set(key,JSON.stringify({...raw,models:[{model:'site-primary',reasoningEffort:'low'}]}));const single=readStoredConfig(read(stored),read(session));assert.equal(single.models.length,1);assert.equal(single.reasoningEffort,'low');assert.equal(single.contextWindow,262144,'a canonical list cannot revive old preferences');
+ stored.set(key,JSON.stringify({...raw,executionModel:{model:'shared-second',reasoningEffort:'low'},key:'EXPLICIT_REMEMBERED_SECRET'}));assert.equal(readStoredConfig(read(stored),read(session)).models[1].model,'shared-second');assert.equal(readStoredConfig(read(stored),read(session)).key,'EXPLICIT_REMEMBERED_SECRET');assert.equal(stored.get('unrelated-learning'),'KEEP_LEARNER_RECORD');
+ stored.set(key,JSON.stringify(raw));stored.set(legacyKey,JSON.stringify({'rental-home-setup':{dual:true,execution:'old-unsupported',executionContextWindow:32768}}));assert.equal(readStoredConfig(read(stored),read(session)).model,'site-primary');assert.equal(readStoredConfig(read(stored),read(session)).models.length,1,'malformed legacy preferences cannot disable a valid site connection');
 });
 
 test('actual request bodies send each selected reasoning level and keep provider-default requests uncontrolled',async()=>{
@@ -119,6 +124,11 @@ test('actual request bodies send each selected reasoning level and keep provider
  assert.deepEqual(calls.map(body=>body.reasoning_effort),['high','high','medium','low',undefined]);assert.deepEqual(calls.map(body=>body.max_tokens),[8192,8192,8192,8192,32]);assert.ok(calls.every(body=>body.model==='primary'&&!JSON.stringify(body).includes('EXPLICIT_SYNTHETIC_SECRET')));
  await testConnection({...settings,...settings.executionModel},{fetch:async(_url,init)=>{const body=JSON.parse(init.body);assert.equal(body.model,'visual');assert.equal(body.reasoning_effort,'low');return completion('OK');}});
  await reply({...config,reasoningEffort:'high'},input,{fetch:async(_url,init)=>{const body=JSON.parse(init.body);assert.equal(body.reasoning_effort,'high');assert.equal(body.max_tokens,8192);assert.equal(body.messages.at(-1).content.includes('/no_think'),false);return modelReply({text:'按高思考配置得到的合成最终答复。',advance:false});}});
+});
+
+test('ordinary Web replies use the configured primary from a model list without automatic role selection',async()=>{
+ const settings={baseUrl:'https://explicit-model.invalid/v1',model:'third',models:[{model:'first',reasoningEffort:'low'},{model:'second',reasoningEffort:'default'},{model:'third',reasoningEffort:'medium',maxTokens:16384}],routingMode:'execution'};
+ let calls=0;await reply(settings,input,{fetch:async(_url,init)=>{calls++;const body=JSON.parse(init.body);assert.equal(body.model,'third');assert.equal(body.reasoning_effort,'medium');assert.equal(body.max_tokens,16384);assert.equal('models' in body,false);assert.equal('routingMode' in body,false);return modelReply({text:'主模型依据本题材料给出的明确合成反馈。',advance:false});}});assert.equal(calls,1);
 });
 
 test('reasoning incompatibility is reported without silently dropping the requested level or retrying at a lower level',async()=>{
