@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="安装官方 DeepSeek Harness 和启程学院离线插件，回到网页开始本机实战。">
-  <title>安装本机实战 · 启程学院</title>
+  <meta name="description" content="首次安装或更新启程学院的 Harness 插件，保留学习记录和作品，回到网页继续本机实战。">
+  <title>安装与更新本机实战 · 启程学院</title>
   <script src="../themes.js"></script>
   <script src="../typography.js"></script>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="../themes.css">
   <link rel="stylesheet" href="../harness.css">
-  <script defer src="./install.js?v=harness-rental-visual-20261207-5"></script>
+  <script defer src="./install.js?v=harness-plugin-update-20261209"></script>
 </head>
 <body class="harness-download-body">
   <main class="harness-download-page" data-harness-download-page>
@@ -20,13 +20,14 @@
       <a href="../#/workshop/personal-site-delivery">回到课程 →</a>
     </header>
     <section class="harness-download-intro">
-      <span class="eyebrow">本机实战 · 首次安装</span>
+      <span class="eyebrow">本机实战 · 首次安装与更新</span>
       <h1>准备好客户端，<br>接着你的目标做作品。</h1>
-      <p>安装两项工具，再回课程开始。模型继续使用网页已有配置，无需在客户端再填Key。</p>
+      <p>第一次使用，先安装客户端与学院插件。已经安装过，可直接更新学院插件。模型继续使用网页已有配置，无需在客户端再填Key。</p>
+      <nav aria-label="选择安装或更新"><a class="button secondary" href="#update">已安装？更新学院插件</a> <a class="button ghost" href="#install">首次安装</a></nav>
       <div class="harness-download-platform"><span class="badge neutral">已实机验证</span><span>Mac · Apple Silicon（M系列芯片）</span></div>
       <p class="field-hint">推荐Mac Apple Silicon。Windows安装入口、本机连接重启和成果下载已通过原生回归，正式客户端界面和课程全流程仍待实机验收；Intel Mac尚未完成实机验证。</p>
     </section>
-    <section class="harness-install-steps" aria-label="首次安装">
+    <section class="harness-install-steps" id="install" aria-label="首次安装">
       <article class="surface-card harness-install-step">
         <div class="harness-install-number" aria-hidden="true">1</div>
         <div>
@@ -44,7 +45,7 @@
           <h2>安装并启用学院插件</h2>
           <p>先从菜单<strong>退出Harness</strong>。从本站下载并解压学院离线安装包，Mac打开其中的 <strong>Install.command</strong>；Windows试装请运行 <strong>Install.cmd</strong>。安装工具会安装并启用学院插件，提示成功后重新打开Harness。</p>
           <p class="field-hint">学院插件0.3.0支持个人网站、家庭回忆册与租房软装实战，并保留Windows自定义目录安装中文乱码修复；安装时显示首次安装、升级或重新安装的具体版本。程序会查找安装记录中的自定义目录，未找到时可选择 DeepSeek Harness.exe，无需重装或移动客户端。</p>
-          <details class="harness-install-help"><summary>已经安装过，如何升级？</summary><p>完全退出Harness（Windows也请退出托盘），下载新包并解压到新文件夹，运行对应安装入口。保留原来的客户端配置与学院数据目录，不用删除设备身份、学习记录或作品。重新打开后，在<strong>设置 → 启程学院</strong>确认学院连接已启动，再回课程连接。</p></details>
+          <p><a href="#update">已经安装过？查看更新步骤 →</a></p>
           <div data-harness-release-download aria-live="polite"><span class="button secondary" aria-disabled="true">正在核对学院安装包…</span></div>
           <p class="harness-download-status" data-harness-download-status role="status">正在读取发布信息。</p>
           <dl class="harness-release-facts" data-harness-release-facts hidden></dl>
@@ -53,6 +54,23 @@
           <noscript><p>请开启JavaScript以核对安装包发布信息并显示下载入口。</p></noscript>
         </div>
       </article>
+    </section>
+    <section class="surface-card harness-install-step" id="update" aria-labelledby="harness-update-title">
+      <div>
+        <h2 id="harness-update-title">更新已安装的学院插件</h2>
+        <p>已安装兼容的 <strong>DeepSeek Harness 0.2.2-rc.5</strong>，无需重装官方客户端。网页提示插件或课程版本较旧时，按下面步骤更新。</p>
+        <ol>
+          <li><p><strong>彻底退出Harness。</strong>从应用菜单退出；Windows也请退出托盘，先让当前任务停止。</p></li>
+          <li><p><strong>下载新版学院安装包，解压到新文件夹。</strong>不要覆盖旧的解压目录，也不要只取出一个脚本。</p></li>
+          <li><p><strong>运行安装入口。</strong>Mac双击 <strong>Install.command</strong>；Windows运行 <strong>Install.cmd</strong>。安装器会核对客户端版本与安装包，显示升级或重新安装的实际版本，提示成功后再继续。</p></li>
+          <li><p><strong>重新打开Harness，再回课程连接。</strong>在<strong>设置 → 启程学院</strong>确认学院连接已启动，回到学院网页点击<strong>连接本机客户端</strong>。</p></li>
+        </ol>
+        <p>安装器会备份原插件和安装配置，替换失败时尝试恢复。保留原来的客户端配置与学院数据目录，不用删除设备身份、学习记录或作品。</p>
+        <div data-harness-release-download aria-live="polite"><span class="button secondary" aria-disabled="true">正在核对新版学院安装包…</span></div>
+        <p class="harness-download-status" data-harness-download-status role="status">正在读取发布信息。</p>
+        <p class="field-hint">目前更新仍使用完整离线包。连接无响应也可能是客户端未启动、插件启动失败或浏览器本地网络访问未获允许；仅凭连接失败无法确认是版本问题。更新后仍连接不上，请保留“设置 → 启程学院”中的具体提示供排查。</p>
+        <noscript><p>请开启JavaScript以核对新版安装包并显示下载入口。</p></noscript>
+      </div>
     </section>
     <p class="harness-browser-prerequisite">网页实战的浏览器操作需要本机已有 <strong>Chrome、Edge或Chromium</strong>。优先使用已安装的Chrome或Edge，无需另外下载Playwright。</p>
     <section class="surface-card harness-install-return">

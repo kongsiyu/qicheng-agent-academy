@@ -20,9 +20,9 @@ async function startServer(identity,{courseIds}={}){
  const server=createServer({dataDir:directory,staticRoot:repo,origins:[webOrigin],localBridge,now:()=>clock.now,...(courseIds?{courseIds}:{})});await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});await server.coordinator.ready;
  return {directory,clock,localBridge,server,origin:'http://127.0.0.1:'+server.address().port,identity};
 }
-async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,session,actualApp=false,lnaDenied=false,dropStartResponse=false,bootstrapFailures=0,start401=false,courseId='personal-site-delivery',courseIds,preparePhotos,cacheReadBarrier}={}){
- const state=serverState||await startServer(identity,{courseIds}),requests=[],errors=[],downloads=[],opens=[],toasts=[],bootstrapReplies=[];
- env={...state,indexedDB,requests,errors,downloads,opens,toasts,bootstrapReplies,w:null,dom:null,ui:null,online:true,lnaDenied,selectedMaterials:clone(materials),cacheWrites:0,cacheReadsCompleted:0,modelSettings:0,dropped:false,actualApp,bootstrapFailures,start401};
+async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,session,actualApp=false,lnaDenied=false,dropStartResponse=false,bootstrapFailures=0,start401=false,courseId='personal-site-delivery',courseIds,preparePhotos,cacheReadBarrier,bootstrapReply,releaseResponse}={}){
+ const state=serverState||await startServer(identity,{courseIds}),requests=[],releaseRequests=[],errors=[],downloads=[],opens=[],toasts=[],bootstrapReplies=[];
+ env={...state,indexedDB,requests,releaseRequests,errors,downloads,opens,toasts,bootstrapReplies,w:null,dom:null,ui:null,online:true,lnaDenied,selectedMaterials:clone(materials),cacheWrites:0,cacheReadsCompleted:0,modelSettings:0,dropped:false,actualApp,bootstrapFailures,start401};
  const virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',error=>{if(!/navigation|scroll/i.test(error.message))errors.push(error.message);});
  const seedLocal=local||{...oldRecords,[modelKey]:JSON.stringify(model)},seedSession=session||{[modelKey]:syntheticKey};
  const configure=w=>{
@@ -41,7 +41,14 @@ async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,s
   w.HTMLAnchorElement.prototype.click=function(){if(this.download){assert.ok(blobs.has(this.href),'all downloads come from authenticated verified bytes or an offline Blob');downloads.push({name:this.download,blob:blobs.get(this.href)});}else opens.push(this.href);};w.open=url=>{opens.push(String(url));return null;};
   for(const [key,value]of Object.entries(seedLocal))w.localStorage.setItem(key,value);for(const [key,value]of Object.entries(seedSession))w.sessionStorage.setItem(key,value);
   w.fetch=async(url,init={})=>{
-   const target=new URL(String(url));assert.equal(target.origin,state.origin,'Web never calls its online origin or a model endpoint for local practice');assert.equal(init.credentials,'omit');const headers=new Headers(init.headers||{});assert.equal(headers.has('Cookie'),false);assert.equal(headers.has('Authorization'),false);headers.set('Origin',webOrigin);
+   const target=new URL(String(url),w.location.href),headers=new Headers(init.headers||{});assert.equal(init.credentials,'omit');assert.equal(headers.has('Cookie'),false);assert.equal(headers.has('Authorization'),false);
+   if(target.origin===webOrigin){
+    assert.equal(target.pathname,'/downloads/manifest.json','the only online request is public plugin release metadata');assert.equal(target.search,'');assert.equal(target.hash,'');assert.equal(init.method||'GET','GET');assert.equal(init.body,undefined);assert.equal(init.cache,'no-store');assert.equal(init.referrerPolicy,'no-referrer');assert.equal(init.redirect,'error');assert.equal(headers.has('X-Academy-Bridge'),false);
+    const request={url:target.href,path:target.pathname,method:init.method||'GET',headers:Object.fromEntries(headers),credentials:init.credentials};assert.equal(JSON.stringify(request).includes(syntheticKey),false,'release checks never send the model Key');releaseRequests.push(request);
+    if(releaseResponse?.wait)await releaseResponse.wait;if(releaseResponse?.error)throw new TypeError('Explicit fixture: public release metadata unavailable.');
+    const body=releaseResponse?.body;return new Response(typeof body==='string'?body:JSON.stringify(body??{error:'Explicit fixture: no public release provided.'}),{status:releaseResponse?.status??404,headers:{'Content-Type':'application/json',...releaseResponse?.headers}});
+   }
+   assert.equal(target.origin,state.origin,'local practice never calls a model endpoint or an unrecognized service');headers.set('Origin',webOrigin);
    const request={path:target.pathname,method:init.method||'GET',body:typeof init.body==='string'?JSON.parse(init.body):undefined,headers:Object.fromEntries(headers),credentials:init.credentials};requests.push(request);
    if(!env.online||env.lnaDenied)throw new TypeError('Explicit synthetic LNA or local network refusal.');
    if(request.path.endsWith('/bootstrap')&&env.bootstrapFailures>0){env.bootstrapFailures--;throw new TypeError('Explicit fixture: the client local listener has not started yet.');}
@@ -50,8 +57,8 @@ async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,s
     assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),webOrigin);assert.equal(preflight.headers.get('access-control-allow-private-network'),'true');
    }
    if(env.start401&&request.path==='/academy/v1/runs'&&request.method==='POST'){env.start401=false;headers.set('X-Academy-Bridge','invalid-token-for-real-401');}
-   const response=await globalThis.fetch(target,{...init,headers});assert.equal(response.headers.get('access-control-allow-origin'),webOrigin);assert.equal(response.headers.has('set-cookie'),false,'the local bridge never creates a browser Cookie');
-   if(request.path.endsWith('/bootstrap')&&response.ok)bootstrapReplies.push(await response.clone().json());
+   let response=await globalThis.fetch(target,{...init,headers});assert.equal(response.headers.get('access-control-allow-origin'),webOrigin);assert.equal(response.headers.has('set-cookie'),false,'the local bridge never creates a browser Cookie');
+   if(request.path.endsWith('/bootstrap')&&response.ok){let data=await response.clone().json();if(bootstrapReply){data=bootstrapReply(data);response=new Response(JSON.stringify(data),{status:response.status,headers:response.headers});}bootstrapReplies.push(data);}
    if(dropStartResponse&&!env.dropped&&request.path==='/academy/v1/runs'&&request.method==='POST'&&response.ok){env.dropped=true;await response.arrayBuffer();throw Error('Explicit response loss after actual commit.');}
    return response;
   };

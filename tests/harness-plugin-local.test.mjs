@@ -31,6 +31,17 @@ test('port collision fails visibly without probing, joining, stopping or silentl
   await assert.rejects(startLocalBridge({...options(root),port}),error=>error.code==='EADDRINUSE'&&error.message.includes(String(port))&&error.message.includes('没有连接'));assert.equal(requests,0);assert.equal(other.listening,true);const response=await fetch('http://127.0.0.1:'+port);assert.equal(await response.text(),'other process');assert.equal(requests,1);
 });
 
+test('local bridge reports the supplied plugin release after restart while retaining its existing identity',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'academy-local-version-'));let bridge;
+  t.after(async()=>{await bridge?.close();await fs.rm(root,{recursive:true,force:true});});
+  const read=async()=>{const response=await fetch(bridge.baseURL+'/academy/v1/bootstrap',{headers:{Origin:origin}});assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');return response.json();};
+  bridge=await startLocalBridge({...options(root),pluginVersion:'0.2.1',harnessVersion:'0.2.2-rc.5'});
+  const before=await read();assert.equal(before.pluginVersion,'0.2.1');assert.equal(before.harnessVersion,'0.2.2-rc.5');
+  await bridge.close();bridge=null;
+  bridge=await startLocalBridge({...options(root),pluginVersion:'0.3.0',harnessVersion:'0.2.2-rc.5'});
+  const after=await read();assert.equal(after.pluginVersion,'0.3.0');assert.equal(after.harnessVersion,'0.2.2-rc.5');assert.equal(after.bridgeId,before.bridgeId);assert.equal(after.devices[0].id,before.devices[0].id);
+});
+
 test('local bridge rejects wildcard and malformed browser origins before opening a listener',()=>{
   for(const values of [[],['*'],['https://*.example.com'],['https://learn.weavcloud.com/'],['https://name:secret@learn.weavcloud.com'],['file:///tmp/course']])assert.throws(()=>exactOrigins(values));assert.deepEqual(exactOrigins([origin,origin]),[origin]);
 });

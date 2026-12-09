@@ -33,6 +33,8 @@
 .harness-local-connection details { font-size:.75rem; line-height:1.8; margin-top:12px; }
 .harness-local-connection summary { cursor:pointer; color:var(--muted); }
 .harness-first-install .button { margin:2px 0 4px; }
+.harness-plugin-update { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.harness-plugin-update .harness-inline-actions { gap:8px; flex-wrap:wrap; }
 .harness-photo-picker { border:1px solid var(--line); background:var(--surface-alt); border-radius:14px; padding:16px; margin:18px 0; }
 .harness-photo-picker h3 { font-size:.875rem; }
 .harness-photo-picker .section-heading p { font-size:.75rem; line-height:1.8; color:var(--muted); margin:6px 0 12px; }

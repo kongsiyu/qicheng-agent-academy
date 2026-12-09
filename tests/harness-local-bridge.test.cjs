@@ -39,6 +39,7 @@ test('local bootstrap exposes one confirmed device and origin-bound ephemeral au
   assert.equal((await f.request('/devices',{permit:boot})).status,200);assert.equal((await f.request('/runs',{permit:boot,headers:{Cookie:'academy_learner=ignored'}})).status,200);
   assert.equal((await f.request('/runs',{headers:{Cookie:'academy_learner=not-a-local-credential','X-Academy-CSRF':boot.csrfToken}})).status,401,'legacy cookies and CSRF cannot authenticate local bridge requests');
   const disk=await fs.readFile(path.join(f.dataDir,'state.json'),'utf8');assert.equal(disk.includes(boot.bridgeToken),false);assert.equal(disk.includes(f.identity.deviceToken),false);assert.equal(disk.includes('cookieName'),false);assert.equal((await fs.stat(path.join(f.dataDir,'state.json'))).mode&0o777,0o600);
+  assert.equal(Object.hasOwn(boot,'pluginVersion'),false,'a bridge without supplied release metadata must not guess the repository version');assert.equal(Object.hasOwn(boot,'harnessVersion'),false);
 });
 
 test('a real no-cookie HTTPS-origin request can create an encrypted task and archive, download, resume and cancel actual bytes through the loopback coordinator',async t=>{
