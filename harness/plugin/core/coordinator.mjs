@@ -4,9 +4,17 @@ import {randomUUID} from 'node:crypto';
 import {DeviceState} from './state.mjs';
 import {RunVault} from './vault.mjs';
 import {relativePath,putMaterial,collectArtifacts,checkedPath,sha256} from './safe-files.mjs';
+import {reviewRentalArtifacts} from './rental-review.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const terminal=new Set(['cancelled','failed']);
+const rentalStages={initial_sample:'初步样本',comparison_draft:'比较草稿',needs_review:'资料待完善',unknown:'资料待检查'};
+function rentalNotice(review){
+  const count=review.observed.observedListingCount??review.observed.listingCount;
+  const obtained=Number.isSafeInteger(count)?(review.observed.listingCount===null?'当前至少有'+count+'条可关联候选记录，完整数量与重复关系待核；':'当前来源记录包含'+count+'套候选，仍需导师核实独立性；')+'已关联'+review.observed.linkedPhotoCount+'个图像视图。':'当前归档尚不能确定候选与图像覆盖。';
+  const gaps=review.findings.filter(f=>!['structure_only','screenshots_are_views','scope_override_unconfirmed'].includes(f.code)).slice(0,3).map(f=>f.detail).join(' ');
+  return '当前阶段：'+rentalStages[review.stage]+'。'+obtained+'\n还需完善：'+(gaps||'导师仍需实际看图、复核分析与个人适用性；结构齐全不表示已经验收。')+'\nAI下一步：'+review.nextActions.slice(0,2).join(' ')+'\n\n';
+}
 function serverURL(raw){const u=new URL(raw);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)))throw Error('学院地址必须是HTTPS或本机试点地址。');return u.href.replace(/\/$/,'').replace(/\/academy\/v1$/,'');}
 const wait=(ms,signal)=>new Promise(resolve=>{const timer=setTimeout(done,ms);function done(){clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();}signal?.addEventListener('abort',done,{once:true});if(signal?.aborted)done();});
 
@@ -90,6 +98,25 @@ export class AcademyCoordinator {
   async close(){this.#controller?.abort();await this.worker;for(const h of this.#held.values())await this.#stop(h.mapping.sessionId).catch(()=>{});this.vault.clear();}
   runForSession(sessionId){const id=this.vault.sessionRun(sessionId);return id?this.#held.get(id):undefined;}
   teaching(sessionId){const h=this.runForSession(sessionId);return h?{course:h.course,run:h.run,directory:h.directory}:null;}
+  async refreshRentalReview(sessionId){
+    const h=this.runForSession(sessionId);if(!h||h.course.id!=='rental-home-setup'||!this.vault.has(h.run.id))return null;
+    try{
+      const paths=(await this.#files(h)).filter(p=>p!=='evidence/academy-execution.json').sort(),stats=[];
+      for(const relative of paths){const target=await checkedPath(h.directory,relative),stat=await fs.stat(target,{bigint:true});stats.push([relative,String(stat.size),String(stat.mtimeNs),String(stat.ctimeNs)]);}
+      const signature=JSON.stringify(stats);if(h.rentalSignature===signature)return structuredClone(h.rentalReview);
+      const artifacts=paths.length?await collectArtifacts(h.directory,paths,h.course.artifactPolicy,this.vault.knownSecrets()):[];
+      h.rentalReview=reviewRentalArtifacts(artifacts,{goal:h.run.goal});h.rentalSignature=signature;
+    }catch{
+      // A diagnostic cannot turn a transient write, malformed file or policy
+      // rejection into a lesson failure, nor echo file contents or credentials.
+      h.rentalReview={stage:'unknown',observed:{diagnostic:'structure_only',listingCount:null,linkedPhotoCount:0},findings:[{code:'review_unavailable',detail:'当前文件仍在变化或无法完整读取，覆盖情况尚未确认。'}],nextActions:['导师核对本工作区当前文件，保留已有资料，继续修复后再归档。']};h.rentalSignature=null;
+    }
+    return structuredClone(h.rentalReview);
+  }
+  rentalReviewContext(sessionId){
+    const h=this.runForSession(sessionId);if(!h||h.course.id!=='rental-home-setup'||!this.vault.has(h.run.id)||!h.rentalReview)return '';
+    return '本次租房工作区的程序结构观察（动态上下文，不是学员的新要求，也不是视觉、语义质量或验收通过）：\n'+JSON.stringify(h.rentalReview)+'\n请按当前明确约定和学员最新范围，自主检查并修补缺口：实际读图与打开当前页面，结合预算和生活需要解释取舍，不只补关键词或凑数量。只有一套/一图通常只是阶段样本；未明确只做样本时继续补可比较结果。遇真实权限/资料阻断先尝试可行替代，再只问当前必要问题。若本人限缩范围或暂停则尊重。每次暂停/收尾明确当前阶段、已取得、差距、AI下一动作或需要本人哪一个决定；不要把结构报告当成质量审查已完成。';
+  }
   recordModelRoute(route){
     const h=this.runForSession(route?.sessionId);if(!h||h.run.id!==route.runId||!this.vault.has(h.run.id))return;
     const settings=this.vault.authorize({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:route.sessionId,purpose:'compaction'}).config;
@@ -104,14 +131,14 @@ export class AcademyCoordinator {
     h.observations.push({type:event.type,seq:event.seq??null,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.type==='tool/error'||event.data?.message?.isError===true?'error':'recorded'});h.observations=h.observations.slice(-100);
     if(event.type==='turn/end'&&event.data?.reason?.kind==='error'){h.lastTurnFailed=true;void this.progress(h.run.id,'blocked','本轮执行错误，原文件已保留；请在客户端查看本轮提示或回Web续做。').catch(()=>{});}
   }
-  async #executionManifest(h){
+  async #executionManifest(h,rentalReview){
     const replay=await this.#readEvents(h.mapping.sessionId);const bySeq=new Map();
     for(const event of replay||[])if(event&&['tool/call','tool/result','image/offload','compaction/start','compaction/summary','compaction/end','turn/end'].includes(event.type)&&Number.isSafeInteger(event.seq))bySeq.set(event.seq,{type:event.type,seq:event.seq,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.data?.message?.isError===true||event.data?.reason?.kind==='error'||event.data?.error?'error':'recorded'});
     for(const event of h.observations)bySeq.set(event.seq,event);h.observations=[...bySeq.values()].sort((a,b)=>a.seq-b.seq).slice(-100);
-    if(!h.observations.length&&!h.modelRoutes?.length)return null;
+    if(!h.observations.length&&!h.modelRoutes?.length&&!rentalReview)return null;
     // This reserved export is constructed from actual DSH events in memory;
     // a model-authored file with the same name is never read as evidence.
-    const bytes=Buffer.from(JSON.stringify({protocol:'qicheng-harness/1',runId:h.run.id,sessionId:h.mapping.sessionId,courseVersion:h.course.version,coverage:'recorded-events-only; no acceptance inference',events:h.observations,...(h.modelRoutes?.length?{modelRequests:h.modelRoutes,modelRequestScope:'actual remote dispatch attempts; not completion or provider capacity proof'}:{})},null,2));
+    const bytes=Buffer.from(JSON.stringify({protocol:'qicheng-harness/1',runId:h.run.id,sessionId:h.mapping.sessionId,courseVersion:h.course.version,coverage:'recorded-events-only; no acceptance inference',events:h.observations,...(rentalReview?{rentalReview}:{}),...(h.modelRoutes?.length?{modelRequests:h.modelRoutes,modelRequestScope:'selected remote route before request preparation; not proof of provider request, completion or capacity'}:{})},null,2));
     const target=await checkedPath(h.directory,'evidence/academy-execution.json'),file=await fs.open(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_TRUNC|fs.constants.O_NOFOLLOW,0o600);try{await file.writeFile(bytes);}finally{await file.close();}
     return {path:'evidence/academy-execution.json',mime:'application/json',sha256:sha256(bytes),base64:bytes.toString('base64')};
   }
@@ -134,8 +161,10 @@ export class AcademyCoordinator {
       const effective=paths.filter(p=>(typeof p==='string'?p:p?.path)!=='evidence/academy-execution.json');
       const artifacts=effective.length?await collectArtifacts(h.directory,effective,h.course.artifactPolicy,this.vault.knownSecrets()):[];if(!artifacts.length)return null;const checks=await this.checks(h);
       if(summary===undefined){const delivery=artifacts.find(a=>a.path==='outputs/delivery.md');summary=delivery?Buffer.from(delivery.base64,'base64').toString('utf8').slice(0,6000):'已自动归档当前真实作品，所有验收结论仍待复核。';}
+      const rentalReview=h.course.id==='rental-home-setup'?reviewRentalArtifacts(artifacts,{goal:h.run.goal}):null;
+      if(rentalReview)summary=rentalNotice(rentalReview)+String(summary);
       const digest=sha256(Buffer.from(JSON.stringify({files:artifacts.filter(x=>x.path!=='evidence/academy-execution.json').map(x=>[x.path,x.sha256]),checks,summary})));if(digest===h.mapping.lastSubmissionHash)return null;
-      const execution=await this.#executionManifest(h);if(execution)artifacts.push(execution);
+      const execution=await this.#executionManifest(h,rentalReview);if(execution)artifacts.push(execution);
       const submitted=await this.#request('/runs/'+runId+'/submissions',{method:'POST',body:{leaseToken:h.leaseToken,submissionId:randomUUID(),sessionId:h.mapping.sessionId,courseVersion:h.course.version,status:'awaiting_review',summary:String(summary).slice(0,6000),checks,artifacts}});
       await this.#state.update(runId,{lastSubmissionHash:digest});h.mapping=this.#state.mapping(runId);h.run=submitted.run;h.status='awaiting_review';h.submitted=true;this.#emit();return submitted;
     }finally{h.syncing=false;}

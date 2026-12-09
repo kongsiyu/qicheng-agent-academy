@@ -58,5 +58,5 @@ test('offline fallback stays in the current release cache instead of mixing olde
  let response;events.fetch({request:{url:'https://academy.test/tutor-provider.js?v=missing',method:'GET',mode:'script'},respondWith:value=>{response=value;}});
  assert.equal((await response).type,'error');
  events.fetch({request:{url:'https://academy.test/',method:'GET',mode:'navigate'},respondWith:value=>{response=value;}});
- assert.equal(await (await response).text(),'current release');assert.ok(seen.every(name=>name==='qicheng-static-v63'));
+ assert.equal(await (await response).text(),'current release');assert.ok(seen.every(name=>name==='qicheng-static-v64'));
 });

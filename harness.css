@@ -59,6 +59,10 @@
 .harness-room-image > .field-hint { padding:18px; }
 .harness-room-image-expanded { display:block; width:100%; height:auto; max-height:78vh; object-fit:contain; border-radius:16px; margin-top:16px; background:var(--paper); }
 .harness-rental-resources { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-top:14px; }
+.harness-rental-stage { margin-top:18px; padding:18px; border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:12px; background:var(--surface-alt); overflow-wrap:anywhere; }
+.harness-rental-stage strong { font-size:.875rem; line-height:1.8; }
+.harness-rental-stage p { margin:8px 0; color:var(--body); font-size:.8125rem; line-height:1.8; }
+.harness-rental-stage small { color:var(--muted); font-size:.6875rem; line-height:1.7; }
 .harness-rental-evidence,.harness-rental-files { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); font-size:.75rem; line-height:1.8; }
 .harness-rental-evidence > summary,.harness-rental-files > summary { cursor:pointer; font-weight:600; color:var(--muted); }
 .harness-check-list { padding-left:18px; margin-top:16px; }

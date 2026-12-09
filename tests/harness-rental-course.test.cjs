@@ -20,7 +20,7 @@ test('the rental course keeps its separate identity and preserves the other thre
     'xianyu-idle-listing':'346293a39a4e0ec19746ce5813a6011fd2b475e034ef563b9a58fbeac05f002f'
   };
   for(const [id,digest]of Object.entries(prior))assert.equal(sha(JSON.stringify(Courses.getCourse(id))),digest,id+' must keep its complete versioned contract');
-  assert.ok(rental);assert.equal(rental.version,'2026-12-09.2');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);assert.equal(rental.browserMode,'visible-isolated');
+  assert.ok(rental);assert.equal(rental.version,'2026-12-09.3');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);assert.equal(rental.browserMode,'visible-isolated');
   assert.deepEqual(Courses.listCourses().map(item=>item.id),['personal-site-delivery','family-memory-album',rental.id,'xianyu-idle-listing']);
   assert.deepEqual(rental.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(rental.modelPurposes,['conversation','compaction']);
   assert.throws(()=>{rental.checkpoints[0].evidence='already passed';},TypeError);assert.throws(()=>{rental.inputPolicy.textExtensions.push('.pdf');},TypeError);
@@ -117,4 +117,15 @@ test('coarse-area discovery tries visible rental-platform navigation before aski
   assert.match(text,/通用搜索引擎429或验证码不等于所有房源站点受限/);assert.match(text,/记录实际最终URL/);
   for(const url of ['https://m.fang.com/','https://www.leyoujia.com/'])assert.ok(text.includes(url));
   assert.match(text,/不把找链接默认交给学员/);assert.match(text,/不允许用其它方法绕同一验证码\/平台限制/);assert.match(text,/不猜接口或伪造链接/);
+});
+
+test('each revision has an adjustable task agreement, substantive comparison and a mentor review before stopping',()=>{
+  const text=rental.instruction;
+  assert.match(rental.opening,/可调整的3套可比候选及可取得多角图目标/);assert.match(text,/3套和图像角度是可调整的工作目标，不是数量\/照片门槛/);
+  assert.match(text,/客厅、卧室、厨卫或户型图/);assert.match(text,/平台阻断和缺图如实保留/);assert.match(text,/先核查一处并保存进度/);
+  assert.match(text,/分析不能只复述字段/);assert.match(text,/重月租与首笔可优先核A、重空间可优先核B/);assert.match(text,/只有1房1图时明确叫阶段性样本，不能当完整推荐/);
+  assert.match(text,/除本人明确只看一套、要求暂停或实际阻断外，继续补候选/);assert.match(text,/每版做出后由导师实际审结果并继续优化/);
+  for(const field of ['artifactVersion','stage','agreedScope','findings','evidenceRefs','remaining','nextAction','learnerDecision'])assert.ok(text.includes(field),field);
+  assert.ok(rental.expectedOutputs.includes('evidence/mentor-review.json'));assert.match(text,/当前阶段、已取得什么、离约定目标差什么、AI下一动作或需要本人哪1个决定/);
+  assert.match(text,/不设固定分数、硬照片数或速度标准/);assert.match(text,/不把模型自审当本人选房\/验收/);
 });
