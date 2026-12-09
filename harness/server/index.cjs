@@ -18,6 +18,7 @@ const constantEqual=(a,b)=>{if(typeof a!=='string'||typeof b!=='string')return f
 function createServer(options={}){
   if(options.secureCookies!==undefined&&typeof options.secureCookies!=='boolean')throw new Error('secureCookies 必须是明确布尔选项。');
   const localMode=options.localBridge!==undefined,bridgeTokenMs=options.bridgeTokenMs??15*60000;
+  const versions={};for(const key of ['pluginVersion','harnessVersion'])if(options[key]!==undefined){if(typeof options[key]!=='string'||options[key].length>100||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(options[key]))throw new Error('插件或Harness版本元数据无效。');versions[key]=options[key];}
   let localDevice;
   if(localMode){
     V.fields(options.localBridge,['deviceId','deviceToken','publicKeyJwk','fingerprint','name']);
@@ -99,7 +100,7 @@ function createServer(options={}){
     if(localMode){
       origin(req,res,true);for(const [key,permit] of bridgeTokens)if(permit.expiresAt<=now())bridgeTokens.delete(key);while(bridgeTokens.size>=512)bridgeTokens.delete(bridgeTokens.keys().next().value);
       const credential=token(),expiresAt=now()+bridgeTokenMs;bridgeTokens.set(V.hash(credential),{origin:req.headers.origin,expiresAt});const value=store.state.learners[bridgeIdentity.ownerId];
-      return {protocol:V.PROTOCOL,mode:'local',bridgeId:bridgeIdentity.bridgeId,bridgeToken:credential,tokenExpiresAt:stamp(expiresAt),learnerId:value.id,csrfToken:value.csrfToken,courses:courseIds.map(courseId=>{const c=course(courseId);return {id:c.id,version:c.version,title:c.title};}),limits:{...V.LIMITS,leaseMs,pairingMs},devices:[deviceProjection(store.state.devices[localDevice.id])]};
+      return {protocol:V.PROTOCOL,mode:'local',...versions,bridgeId:bridgeIdentity.bridgeId,bridgeToken:credential,tokenExpiresAt:stamp(expiresAt),learnerId:value.id,csrfToken:value.csrfToken,courses:courseIds.map(courseId=>{const c=course(courseId);return {id:c.id,version:c.version,title:c.title};}),limits:{...V.LIMITS,leaseMs,pairingMs},devices:[deviceProjection(store.state.devices[localDevice.id])]};
     }
     origin(req,res);let value,credential;try{const current=learner(req,true);value=current.learner;credential=current.credential;}catch(error){if(error.code!=='learner_required')throw error;}
     if(!value){
