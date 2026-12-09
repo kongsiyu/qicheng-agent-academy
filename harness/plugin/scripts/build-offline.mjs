@@ -51,7 +51,7 @@ try{
   for(const name of copied){const input=path.join(deps,name),p=await addPackage(input),out=path.join(stage,'runtime/node_modules',name);await fs.mkdir(path.dirname(out),{recursive:true});await fs.cp(input,out,{recursive:true,filter:file=>!path.relative(input,file).split(path.sep).includes('node_modules')});for(const file of await files(out))p.files.add(path.relative(out,file));}
   const expectedPlaywright='1.63.0-alpha-2026-08-31';for(const name of ['playwright','playwright-core']){const p=await addPackage(path.join(deps,name));if(p.manifest.version!==expectedPlaywright)throw Error('Wrong '+name+' version');}
   if((await addPackage(path.join(deps,'@playwright/mcp'))).manifest.version!=='0.0.80')throw Error('Wrong Playwright MCP version');
-  let yaml=await fs.readFile(path.join(stage,'cordis.patch.yml'),'utf8');yaml=yaml.replace("name: '@deepseek-ai/dsh-browser-use'","name: '@qicheng/dsh-academy/browser-registry'");await fs.writeFile(path.join(stage,'cordis.patch.yml'),yaml);
+  let yaml=await fs.readFile(path.join(stage,'cordis.patch.yml'),'utf8');yaml=yaml.replaceAll("name: '@deepseek-ai/dsh-browser-use'","name: '@qicheng/dsh-academy/browser-registry'");await fs.writeFile(path.join(stage,'cordis.patch.yml'),yaml);
   // Source-only welcome adaptation is deliberately excluded from a stock
   // Desktop distribution. The release never modifies the signed application.
   const releaseFiles=original.files.filter(file=>file!=='patches'&&file!=='scripts/apply-welcome-patch.mjs');
