@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto';
 
 const MiB=1024*1024;
-export const RENTAL_REVIEW_LIMITS=Object.freeze({files:32,fileBytes:8*MiB,totalBytes:24*MiB,textBytes:MiB,records:64,images:128,findings:16,actions:8});
+export const RENTAL_REVIEW_LIMITS=Object.freeze({files:32,fileBytes:8*MiB,totalBytes:24*MiB,textBytes:MiB,records:64,images:128,findings:16,actions:1});
 const paths={html:'project/index.html',listings:'evidence/listing-sources.json',visuals:'evidence/visual-sources.json',comparison:'outputs/rental-comparison.md',notes:'outputs/project-notes.md'};
 const imageMimes=new Set(['image/jpeg','image/png','image/webp','image/gif']);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -46,11 +46,11 @@ function relativeImagePath(reference){if(typeof reference!=='string'||/^[\/]|^[a
 function visibleText(html){return html.replace(/<!--[\s\S]*?-->|<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)\s*>/gi,' ').replace(/<[^>]*>/g,' ').replace(/data:image\/[^\s"'<>]+/gi,' ').slice(0,MiB);}
 
 /** Return diagnostics without echoing source text, URLs, IDs, goals or fields. */
-export function reviewRentalArtifacts(artifacts,{goal}={}){
-  const findings=[],nextActions=[],add=(code,detail,action)=>{if(!findings.some(item=>item.code===code)&&findings.length<RENTAL_REVIEW_LIMITS.findings)findings.push({code,detail});if(action&&!nextActions.includes(action)&&nextActions.length<RENTAL_REVIEW_LIMITS.actions)nextActions.push(action);};
+export function reviewRentalArtifacts(artifacts){
+  const findings=[],nextActions=['由导师结合学员最新目标与当前阶段，判断这些记录是否足以支持当前决定；相关缺口影响判断时再补证，不以数量或文件齐全程度判定教学阶段。'],add=(code,detail)=>{if(!findings.some(item=>item.code===code)&&findings.length<RENTAL_REVIEW_LIMITS.findings)findings.push({code,detail});};
   const files={},index=new Map(),decoded=new Map();let archiveValid=true,total=0;
   for(const key of Object.keys(paths))files[key]='missing';
-  const unknown=()=>({stage:'unknown',findings:[{code:'structure_only',detail:'这是有界的归档结构诊断，不是看图、内容质量检查或交付确认。'},...findings].slice(0,RENTAL_REVIEW_LIMITS.findings),observed:{diagnostic:'structure_only',files,listingCount:null,listingRecords:0,linkedPhotoCount:0,scopeOverride:'unknown'},nextActions:nextActions.length?nextActions:['导师先核对本次实际归档文件，再继续补充可读的房源比较。']});
+  const unknown=()=>({stage:'unassessed',findings:[{code:'structure_only',detail:'这是有界的归档结构观察，程序未评定教学阶段、看图结果、内容质量或交付状态。'},...findings].slice(0,RENTAL_REVIEW_LIMITS.findings),observed:{diagnostic:'structure_only',files,listingCount:null,listingRecords:0,linkedPhotoCount:0},nextActions});
   if(!Array.isArray(artifacts)||artifacts.length>RENTAL_REVIEW_LIMITS.files){add('archive_input_unknown','归档输入格式或数量超出结构诊断范围。');return unknown();}
   for(const item of artifacts){
     if(!record(item)||!safePath(item.path)||index.has(item.path.toLowerCase())){archiveValid=false;continue;}
@@ -114,23 +114,17 @@ export function reviewRentalArtifacts(artifacts,{goal}={}){
   for(const asset of linked.values()){if(asset.groups.size!==1){shared++;visualUnknown=true;continue;}const value=counts.get([...asset.groups][0]);value.linkedViews++;linkedViews++;if(asset.kinds.size!==1){value.unclassifiedViews++;visualUnknown=true;}else if(asset.kinds.has('photo')){value.listingPhotos++;photoCount++;}else if(asset.kinds.has('screenshot')){value.screenshots++;screenshotCount++;}else value.unclassifiedViews++;}
   const textsForHints=[visibleText(texts.html||''),texts.comparison||'',texts.notes||''],hintEvidence=Object.entries({html:textsForHints[0],comparison:textsForHints[1],notes:textsForHints[2]}),patterns={monthlyCost:/月租|租金|月(?:度|费|支出)|每月|monthly|recurring|rentMonthly/i,upfrontCash:/首(?:笔|期)|初期现金|押金|押[一二三\d]付|中介费|upfront|deposit|initial.?cash|cash at move/i,commute:/通勤|到站|步行|地铁|commute|transit|door.to.door/i,scenarioTradeoffs:/利弊|取舍|优点|缺点|优势|劣势|适合|不适合|可优先|生活需要|居住|户型|空间|宠物|trade.?off|pros|cons|scenario|conditional|suitab/i,risks:/风险|未知|待核|待确认|未核|核实|噪声|潮湿|漏水|unknown|risk|unverified|needs.?confirm/i};
   const analysisHints=Object.fromEntries(Object.entries(patterns).map(([key,pattern])=>{const evidence=hintEvidence.filter(([_name,value])=>pattern.test(value)).map(([name])=>paths[name]);return [key,{status:evidence.length?'present':hintEvidence.some(([_name,value])=>value.trim())?'not_observed':'unknown',evidencePaths:evidence}];}));
-  const scopeOverride=typeof goal==='string'&&goal.length<=4000&&/(?:只(?:看|要|找|比较|选)(?:这|一|1|一个|一套)|仅(?:看|要|找)(?:这|一|1)|only (?:one|1)|single (?:listing|candidate))/i.test(goal)?'possible':'unknown';
-  add('structure_only','这是归档结构诊断；候选、图像字节关联和文字线索均不表示画面已审、美观、推荐质量或交付已通过。');
-  if(files.html!=='present')add('comparison_html_missing','尚无可读取的当前房源图文对比页面。','导师继续制作或补齐当前房源图文对比页面，再实际打开检查。');
-  if(files.comparison!=='present')add('comparison_markdown_missing','尚无可读取的选房依据与待核Markdown。','导师补充可读的比较依据、未知和下一项核实。');
-  if(listingUnknown)add('listing_evidence_unknown','房源证据缺失、部分格式无法确定或重复关系不明确，未把不确定记录算成已核对候选。','导师整理实际房源来源和重复关系，补充可追溯的候选。');
-  if(groups.length===1)add('single_listing_sample','当前可关联证据只显示1个不同房源，属于阶段性样本，不能据此完成候选对比。','导师在约定范围内继续查找可比较的不同房源；如本人只看这一套，明确该范围和仍待核项。');
-  else if(groups.length===0)add('no_observed_listing','尚未从这次归档中确定真实来源的不同房源候选。','导师补实际来源记录，合成或占位资料单独标明。');
-  if(linkedViews===1)add('single_view_sample','当前仅1个可核字节并关联房源的图像视图，无法据此判断重要空间、不同角度或房屋现状。','导师继续取得可用的不同角度照片或页面视图，实际看图后补具体观察。');
-  else if(linkedViews===0)add('no_linked_photo','尚无图像字节与房源可靠对应的已归档视图；文字记录或图片地址不等于已取得图像。','导师补齐实际图像、来源页及路径/hash关联，再实际看图。');
-  if(groups.length>1&&[...counts.values()].some(item=>item.linkedViews<=1))add('limited_views_per_listing','部分候选至多1个可关联视图，重要空间与角度覆盖仍待导师实际检查。','导师继续取得能访问的重要空间或不同角度图，逐图记录实际所见；无法取得的如实保留缺口。');
-  if(unmatchedVisuals||unboundVisuals||shared||visualUnknown||unreadableImages)add('photo_links_unknown','部分图像的格式、字节、房源归属或共享关系无法可靠确定，未当作独立实拍覆盖。','导师核对图像归属与原件hash，不能以同图或未关联图补足多个房源。');
+  add('structure_only','这是归档结构观察；程序未评定教学阶段，候选、图像字节关联和文字线索不表示画面已审、推荐质量或交付已通过。');
+  add('coverage_inventory','当前记录可关联'+(listingUnknown?'至少':'')+groups.length+'组房源与'+linkedViews+'个图像视图；数量本身不说明当前阶段需要哪些证据或是否已经充分。');
+  if(files.html!=='present')add('comparison_html_missing','当前归档未包含可读取的房源图文对比页面；程序不判断当前阶段是否需要此文件。');
+  if(files.comparison!=='present')add('comparison_markdown_missing','当前归档未包含可读取的房源比较Markdown；程序不判断当前阶段是否需要此文件。');
+  if(listingUnknown)add('listing_evidence_unknown','部分房源记录的结构、来源地址或重复关系无法确定，计数只保留可关联部分。');
+  if(groups.length===0)add('no_observed_listing','当前归档中未识别到可关联来源的房源记录，不据此判断查找是否进行或当前阶段是否完成。');
+  if(linkedViews===0)add('no_linked_photo','当前归档中未识别到图像字节与房源可靠对应的视图；文字记录或图片地址不等于已取得图像。');
+  if(unmatchedVisuals||unboundVisuals||shared||visualUnknown||unreadableImages)add('photo_links_unknown','部分图像的格式、字节、房源归属或共享关系无法可靠确定，未当作独立实拍覆盖。');
   if(screenshotCount)add('screenshots_are_views','页面截图只计已取得视图，不当作房源原照、全景或实际看房。');
   if(tinyAssets||excludedVisuals||excludedListings)add('non_evidence_excluded','明确合成、占位或极小图片未计作真实房源及照片覆盖。');
   const lacking=Object.entries(analysisHints).filter(([_key,value])=>value.status!=='present').map(([key])=>({monthlyCost:'持续月开支',upfrontCash:'首笔现金',commute:'通勤口径',scenarioTradeoffs:'生活场景利弊',risks:'风险与待核'}[key]));
-  if(lacking.length)add('analysis_structure_not_observed','尚未观察到完整的'+lacking.join('、')+'文字结构线索；关键词出现也只代表线索，不是分析质量已通过。','导师围绕本人预算、通勤与居住需要补有依据的取舍和最重要风险，再自审当前结果。');
-  if(scopeOverride==='possible')add('scope_override_unconfirmed','目标可能限定只看单个样本；程序未替本人确认范围，也未据此把缺口改成通过。');
-  const stage=groups.length===1||groups.length>0&&linkedViews===1?'initial_sample':groups.length>=2&&files.html==='present'&&files.comparison==='present'?'comparison_draft':groups.length>0||files.html==='present'||files.comparison==='present'?'needs_review':'unknown';
-  if(!nextActions.length)nextActions.push('导师实际审看当前照片与页面，指出具体可补问题并继续优化；结构线索齐全不表示本人已验收。');
-  return {stage,findings,observed:{diagnostic:'structure_only',files,listingCount:listingUnknown?null:groups.length,observedListingCount:groups.length,listingEvidenceStatus:listingUnknown?'unknown':'observed',listingRecords:listingRows.items.length,duplicateRecords:entries.length-groups.length,excludedSyntheticListings:excludedListings,unavailableListingRecords:unavailable,sourceCount:new Set(entries.map(item=>new URL(item.source).hostname)).size,linkedPhotoCount:linkedViews,listingPhotoCount:photoCount,screenshotCount,perListing:[...counts.values()],htmlImageAssets:htmlAssets.size,unlinkedVisualRecords:unmatchedVisuals+unboundVisuals,sharedImageAssets:shared,photoAssociationStatus:visualUnknown||unmatchedVisuals||unboundVisuals||shared||unreadableImages?'unknown':'observed',analysisHints,scopeOverride},nextActions};
+  if(lacking.length)add('analysis_structure_not_observed','当前文本未观察到'+lacking.join('、')+'词语线索；这些维度是否与当前阶段相关、内容是否合理，均未由程序判断。');
+  return {stage:'unassessed',findings,observed:{diagnostic:'structure_only',files,listingCount:listingUnknown?null:groups.length,observedListingCount:groups.length,listingEvidenceStatus:listingUnknown?'unknown':'observed',listingRecords:listingRows.items.length,duplicateRecords:entries.length-groups.length,excludedSyntheticListings:excludedListings,unavailableListingRecords:unavailable,sourceCount:new Set(entries.map(item=>new URL(item.source).hostname)).size,linkedPhotoCount:linkedViews,listingPhotoCount:photoCount,screenshotCount,perListing:[...counts.values()],htmlImageAssets:htmlAssets.size,unlinkedVisualRecords:unmatchedVisuals+unboundVisuals,sharedImageAssets:shared,photoAssociationStatus:visualUnknown||unmatchedVisuals||unboundVisuals||shared||unreadableImages?'unknown':'observed',analysisHints},nextActions};
 }

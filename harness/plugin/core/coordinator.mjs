@@ -5,15 +5,16 @@ import {DeviceState} from './state.mjs';
 import {RunVault} from './vault.mjs';
 import {relativePath,putMaterial,collectArtifacts,checkedPath,sha256} from './safe-files.mjs';
 import {reviewRentalArtifacts} from './rental-review.mjs';
+import {MENTORSHIP_GUIDANCE,readMentorProgress} from './mentorship.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const terminal=new Set(['cancelled','failed']);
-const rentalStages={initial_sample:'初步样本',comparison_draft:'比较草稿',needs_review:'资料待完善',unknown:'资料待检查'};
+const rentalReview=artifacts=>({...reviewRentalArtifacts(artifacts),mentorProgress:readMentorProgress(artifacts)});
 function rentalNotice(review){
   const count=review.observed.observedListingCount??review.observed.listingCount;
-  const obtained=Number.isSafeInteger(count)?(review.observed.listingCount===null?'当前至少有'+count+'条可关联候选记录，完整数量与重复关系待核；':'当前来源记录包含'+count+'套候选，仍需导师核实独立性；')+'已关联'+review.observed.linkedPhotoCount+'个图像视图。':'当前归档尚不能确定候选与图像覆盖。';
-  const gaps=review.findings.filter(f=>!['structure_only','screenshots_are_views','scope_override_unconfirmed'].includes(f.code)).slice(0,3).map(f=>f.detail).join(' ');
-  return '当前阶段：'+rentalStages[review.stage]+'。'+obtained+'\n还需完善：'+(gaps||'导师仍需实际看图、复核分析与个人适用性；结构齐全不表示已经验收。')+'\nAI下一步：'+review.nextActions.slice(0,2).join(' ')+'\n\n';
+  const obtained=Number.isSafeInteger(count)?(review.observed.listingCount===null?'目前可关联'+count+'条来源记录，完整数量及重复关系尚不能确定；':'本次来源记录包含'+count+'套候选，实际独立性仍需核实；')+'已关联'+review.observed.linkedPhotoCount+'个图像视图。资料数量不代表实战进度。':'当前归档的来源及图像关联尚不能确定，不能据此判断实战进度。';
+  const prefix='资料概况：'+obtained+'\n导师进度：',progress=review.mentorProgress||{status:'missing'};
+  const encoded=JSON.stringify(progress);return prefix+(prefix.length+encoded.length<=2600?encoded:JSON.stringify({status:'invalid'}))+'\n\n';
 }
 function serverURL(raw){const u=new URL(raw);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname)))throw Error('学院地址必须是HTTPS或本机试点地址。');return u.href.replace(/\/$/,'').replace(/\/academy\/v1$/,'');}
 const wait=(ms,signal)=>new Promise(resolve=>{const timer=setTimeout(done,ms);function done(){clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();}signal?.addEventListener('abort',done,{once:true});if(signal?.aborted)done();});
@@ -105,17 +106,17 @@ export class AcademyCoordinator {
       for(const relative of paths){const target=await checkedPath(h.directory,relative),stat=await fs.stat(target,{bigint:true});stats.push([relative,String(stat.size),String(stat.mtimeNs),String(stat.ctimeNs)]);}
       const signature=JSON.stringify(stats);if(h.rentalSignature===signature)return structuredClone(h.rentalReview);
       const artifacts=paths.length?await collectArtifacts(h.directory,paths,h.course.artifactPolicy,this.vault.knownSecrets()):[];
-      h.rentalReview=reviewRentalArtifacts(artifacts,{goal:h.run.goal});h.rentalSignature=signature;
+      h.rentalReview=rentalReview(artifacts);h.rentalSignature=signature;
     }catch{
       // A diagnostic cannot turn a transient write, malformed file or policy
       // rejection into a lesson failure, nor echo file contents or credentials.
-      h.rentalReview={stage:'unknown',observed:{diagnostic:'structure_only',listingCount:null,linkedPhotoCount:0},findings:[{code:'review_unavailable',detail:'当前文件仍在变化或无法完整读取，覆盖情况尚未确认。'}],nextActions:['导师核对本工作区当前文件，保留已有资料，继续修复后再归档。']};h.rentalSignature=null;
+      h.rentalReview={stage:'unassessed',observed:{diagnostic:'structure_only',listingCount:null,linkedPhotoCount:0},mentorProgress:{status:'invalid'},findings:[{code:'review_unavailable',detail:'当前文件仍在变化或无法完整读取，资料覆盖尚不能确定；未据此判断教学阶段。'}],nextActions:[]};h.rentalSignature=null;
     }
     return structuredClone(h.rentalReview);
   }
   rentalReviewContext(sessionId){
     const h=this.runForSession(sessionId);if(!h||h.course.id!=='rental-home-setup'||!this.vault.has(h.run.id)||!h.rentalReview)return '';
-    return '本次租房工作区的程序结构观察（动态上下文，不是学员的新要求，也不是视觉、语义质量或验收通过）：\n'+JSON.stringify(h.rentalReview)+'\n请按当前明确约定和学员最新范围，自主检查并修补缺口：实际读图与打开当前页面，结合预算和生活需要解释取舍，不只补关键词或凑数量。只有一套/一图通常只是阶段样本；未明确只做样本时继续补可比较结果。遇真实权限/资料阻断先尝试可行替代，再只问当前必要问题。若本人限缩范围或暂停则尊重。每次暂停/收尾明确当前阶段、已取得、差距、AI下一动作或需要本人哪一个决定；不要把结构报告当成质量审查已完成。';
+    return '本次工作区的程序结构观察（动态上下文，不是学员的新要求，也不决定当前要做什么）：\n'+JSON.stringify(h.rentalReview)+'\nmentorProgress如有文本只是导师对其所列文件版本的记录，不表示该判断已获程序或本人确认。缺记录、文件或关键词不自动成为补作业要求；以最新对话和本阶段用途决定是否相关。\n\n'+MENTORSHIP_GUIDANCE;
   }
   recordModelRoute(route){
     const h=this.runForSession(route?.sessionId);if(!h||h.run.id!==route.runId||!this.vault.has(h.run.id))return;
@@ -161,10 +162,10 @@ export class AcademyCoordinator {
       const effective=paths.filter(p=>(typeof p==='string'?p:p?.path)!=='evidence/academy-execution.json');
       const artifacts=effective.length?await collectArtifacts(h.directory,effective,h.course.artifactPolicy,this.vault.knownSecrets()):[];if(!artifacts.length)return null;const checks=await this.checks(h);
       if(summary===undefined){const delivery=artifacts.find(a=>a.path==='outputs/delivery.md');summary=delivery?Buffer.from(delivery.base64,'base64').toString('utf8').slice(0,6000):'已自动归档当前真实作品，所有验收结论仍待复核。';}
-      const rentalReview=h.course.id==='rental-home-setup'?reviewRentalArtifacts(artifacts,{goal:h.run.goal}):null;
-      if(rentalReview)summary=rentalNotice(rentalReview)+String(summary);
+      const review=h.course.id==='rental-home-setup'?rentalReview(artifacts):null;
+      if(review)summary=rentalNotice(review)+String(summary);
       const digest=sha256(Buffer.from(JSON.stringify({files:artifacts.filter(x=>x.path!=='evidence/academy-execution.json').map(x=>[x.path,x.sha256]),checks,summary})));if(digest===h.mapping.lastSubmissionHash)return null;
-      const execution=await this.#executionManifest(h,rentalReview);if(execution)artifacts.push(execution);
+      const execution=await this.#executionManifest(h,review);if(execution)artifacts.push(execution);
       const submitted=await this.#request('/runs/'+runId+'/submissions',{method:'POST',body:{leaseToken:h.leaseToken,submissionId:randomUUID(),sessionId:h.mapping.sessionId,courseVersion:h.course.version,status:'awaiting_review',summary:String(summary).slice(0,6000),checks,artifacts}});
       await this.#state.update(runId,{lastSubmissionHash:digest});h.mapping=this.#state.mapping(runId);h.run=submitted.run;h.status='awaiting_review';h.submitted=true;this.#emit();return submitted;
     }finally{h.syncing=false;}

@@ -20,7 +20,7 @@ test('the rental course keeps its separate identity and preserves the other thre
     'xianyu-idle-listing':'346293a39a4e0ec19746ce5813a6011fd2b475e034ef563b9a58fbeac05f002f'
   };
   for(const [id,digest]of Object.entries(prior))assert.equal(sha(JSON.stringify(Courses.getCourse(id))),digest,id+' must keep its complete versioned contract');
-  assert.ok(rental);assert.equal(rental.version,'2026-12-09.3');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);assert.equal(rental.browserMode,'visible-isolated');
+  assert.ok(rental);assert.equal(rental.version,'2026-12-09.4');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);assert.equal(rental.browserMode,'visible-isolated');
   assert.deepEqual(Courses.listCourses().map(item=>item.id),['personal-site-delivery','family-memory-album',rental.id,'xianyu-idle-listing']);
   assert.deepEqual(rental.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(rental.modelPurposes,['conversation','compaction']);
   assert.throws(()=>{rental.checkpoints[0].evidence='already passed';},TypeError);assert.throws(()=>{rental.inputPolicy.textExtensions.push('.pdf');},TypeError);
@@ -90,7 +90,7 @@ test('furnishing depends on confirmed room facts and verifiable products instead
 
 test('visual-first teaching ties photos to sources and annotation coordinates to actual room pixels',()=>{
   const text=rental.instruction;
-  assert.match(rental.opening,/最多问必要1—2项就实际找有照片与关键数据的候选/);assert.match(text,/照片卡片和并排比较/);assert.match(text,/首屏用一句有依据的有条件结论/);
+  assert.match(rental.opening,/只问当前必要问题/);assert.match(text,/照片卡片和并排比较/);assert.match(text,/首屏用一句有依据的有条件结论/);
   for(const item of ['租金','已知月费','首笔现金','面积/户型','到站距离','未知'])assert.ok(text.includes(item),item);
   for(const field of ['visual-sources.json','listing_photo/learner_photo/screenshot/synthetic','sourceUrl','pageUrl','localPath','sha256','photoStatus（available/missing）'])assert.ok(text.includes(field),field);
   assert.match(text,/未取得照片/);assert.match(text,/不得用示意图、通用公寓图或其它房源图冒充/);assert.match(text,/图像每批最多3张/);
@@ -119,13 +119,23 @@ test('coarse-area discovery tries visible rental-platform navigation before aski
   assert.match(text,/不把找链接默认交给学员/);assert.match(text,/不允许用其它方法绕同一验证码\/平台限制/);assert.match(text,/不猜接口或伪造链接/);
 });
 
-test('each revision has an adjustable task agreement, substantive comparison and a mentor review before stopping',()=>{
+test('mentorship follows the current decision without fixed sample counts, mandatory restarts or endless execution',()=>{
   const text=rental.instruction;
-  assert.match(rental.opening,/可调整的3套可比候选及可取得多角图目标/);assert.match(text,/3套和图像角度是可调整的工作目标，不是数量\/照片门槛/);
-  assert.match(text,/客厅、卧室、厨卫或户型图/);assert.match(text,/平台阻断和缺图如实保留/);assert.match(text,/先核查一处并保存进度/);
-  assert.match(text,/分析不能只复述字段/);assert.match(text,/重月租与首笔可优先核A、重空间可优先核B/);assert.match(text,/只有1房1图时明确叫阶段性样本，不能当完整推荐/);
-  assert.match(text,/除本人明确只看一套、要求暂停或实际阻断外，继续补候选/);assert.match(text,/每版做出后由导师实际审结果并继续优化/);
-  for(const field of ['artifactVersion','stage','agreedScope','findings','evidenceRefs','remaining','nextAction','learnerDecision'])assert.ok(text.includes(field),field);
-  assert.ok(rental.expectedOutputs.includes('evidence/mentor-review.json'));assert.match(text,/当前阶段、已取得什么、离约定目标差什么、AI下一动作或需要本人哪1个决定/);
+  assert.match(text,/当前阶段要支持的决定/);assert.match(text,/仅看一套也可能足够，多套或多图也不自动代表证据充分/);
+  assert.match(rental.opening,/已有选房、只做布置或概念答疑时直接从那里继续，不强制重新找房/);
+  assert.doesNotMatch(text+rental.opening,/找3套|3套可比|只有1房1图时|除本人明确只看一套、要求暂停或实际阻断外/);
+  assert.match(text,/缺少后续咨询、看房或布置结果也不自动判定当前阶段失败/);
+  assert.match(text,/证据已足以支持下一决定、继续查询增益有限/);assert.match(text,/不要因为工具还能操作就无限搜索/);
+  assert.match(text,/根本条件尚未核实或现有候选偏离条件时/);assert.match(text,/不过早让本人放松原需求/);
+  assert.match(text,/不为过关强迫纠错或制造返工/);assert.match(text,/分析不能只复述字段/);
   assert.match(text,/不设固定分数、硬照片数或速度标准/);assert.match(text,/不把模型自审当本人选房\/验收/);
+});
+
+test('mentor review names only current actually inspected artifacts and can leave a normal stage pause unfinished',()=>{
+  const text=rental.instruction;
+  for(const field of ['artifactVersion','stage','agreedScope','findings','evidenceRefs','remaining','nextAction','learnerDecision','pauseReason','reviewedArtifacts'])assert.ok(text.includes(field),field);
+  assert.ok(rental.expectedOutputs.includes('evidence/mentor-review.json'));assert.match(text,/当前阶段、已取得什么、离约定目标差什么、AI下一动作或需要本人哪1个决定/);
+  assert.match(text,/每项\{path,sha256\}使用该文件当前真实SHA256/);assert.match(text,/不含mentor-review自身与academy-execution/);assert.match(text,/改版后重审并更新/);
+  assert.match(text,/澄清问题或暂停而没有新产物时，不编造审查记录/);assert.match(text,/learnerDecision\/pauseReason为null/);
+  assert.match(text,/不擅自改变本人目标或把未约定条件升级成硬要求/);assert.match(text,/区分可由AI公开补查、需本人授权咨询、需本人体验或现场测量/);
 });

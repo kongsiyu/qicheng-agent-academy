@@ -22,7 +22,7 @@
     reportMarkdown:{type:'string',description:'约1000—1800汉字的Markdown直接评审，可更短但须具体完整；包含总评、先改重点、内容与视觉深评、具体改写或版式建议、保留项和证据边界，标题可自然组织。'},
     courses:schema.properties.courses
   },required:['text','reportMarkdown','courses']};
-  const providerSource='./tutor-provider.js?v=harness-rental-mentor-20261209-1';
+  const providerSource='./tutor-provider.js?v=harness-flexible-mentor-20261209-1';
   let loadingProvider=null;
   const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
   const fail=message=>{throw new Error(message);};

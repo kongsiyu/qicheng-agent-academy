@@ -3,9 +3,9 @@
   "pluginVersion": "0.4.0",
   "harnessVersion": "0.2.2-rc.5",
   "file": "qicheng-harness-academy-0.4.0-dsh-0.2.2-rc.5-offline.zip",
-  "sha256": "ac27e764c98fc2537adde55b6801cf6b3ab8b50117bdb00b7ace45539b5f01e6",
-  "size": 4436381,
-  "publishedAt": "2026-12-09T08:17:33.613Z",
+  "sha256": "10d4aefba0487e46b030b7673729bd18730dfa1dc16a84be889c7ea55ce6b1fb",
+  "size": 4439793,
+  "publishedAt": "2026-12-09T09:55:11.322Z",
   "verifiedPlatforms": [
     "darwin-arm64"
   ]
