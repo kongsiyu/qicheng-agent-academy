@@ -11,19 +11,20 @@
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="../themes.css">
   <link rel="stylesheet" href="../harness.css">
-  <script defer src="./install.js?v=model-list-20261209-1"></script>
+  <script defer src="./install.js?v=download-update-recovery-1"></script>
 </head>
 <body class="harness-download-body">
   <main class="harness-download-page" data-harness-download-page>
     <header class="harness-download-heading">
       <a class="harness-download-brand" href="../#/overview" aria-label="启程学院首页"><img src="../favicon.svg" alt="" width="28" height="28"><strong>启程学院</strong></a>
-      <a href="../#/workshop/personal-site-delivery">回到课程 →</a>
+      <a href="../#/workshop/personal-site-delivery" data-harness-course-return>回到课程 →</a>
     </header>
     <section class="harness-download-intro">
       <span class="eyebrow">本机实战 · 首次安装与更新</span>
       <h1>准备好客户端，<br>接着你的目标做作品。</h1>
       <p>第一次使用，先安装客户端与学院插件。已经安装过，可直接更新学院插件。模型继续使用网页已有配置，无需在客户端再填Key。</p>
       <nav aria-label="选择安装或更新"><a class="button secondary" href="#update">已安装？更新学院插件</a> <a class="button ghost" href="#install">首次安装</a></nav>
+      <p><strong>更新无需先连接客户端。</strong>如果旧插件连接不上，直接在本页下载新版安装包，再按下方步骤更新。</p>
       <div class="harness-download-platform"><span class="badge neutral">已实机验证</span><span>Mac · Apple Silicon（M系列芯片）</span></div>
       <p class="field-hint">推荐Mac Apple Silicon。Windows安装入口、本机连接重启和成果下载已通过原生回归，正式客户端界面和课程全流程仍待实机验收；Intel Mac尚未完成实机验证。</p>
     </section>
@@ -44,7 +45,7 @@
         <div>
           <h2>安装并启用学院插件</h2>
           <p>先从菜单<strong>退出Harness</strong>。从本站下载并解压学院离线安装包，Mac打开其中的 <strong>Install.command</strong>；Windows试装请运行 <strong>Install.cmd</strong>。安装工具会安装并启用学院插件，提示成功后重新打开Harness。</p>
-          <p class="field-hint">学院插件0.6.0支持个人网站、家庭回忆册、租房软装与闲鱼刊登实战，并保留Windows自定义目录安装中文乱码修复；安装时显示首次安装、升级或重新安装的具体版本。程序会查找安装记录中的自定义目录，未找到时可选择 DeepSeek Harness.exe，无需重装或移动客户端。</p>
+          <p class="field-hint">新版学院插件支持个人网站、家庭回忆册、租房软装与闲鱼刊登实战，并保留Windows自定义目录安装中文乱码修复；安装时显示首次安装、升级或重新安装的具体版本。程序会查找安装记录中的自定义目录，未找到时可选择 DeepSeek Harness.exe，无需重装或移动客户端。</p>
           <p><a href="#update">已经安装过？查看更新步骤 →</a></p>
           <div data-harness-release-download aria-live="polite"><span class="button secondary" aria-disabled="true">正在核对学院安装包…</span></div>
           <p class="harness-download-status" data-harness-download-status role="status">正在读取发布信息。</p>
@@ -58,6 +59,7 @@
     <section class="surface-card harness-install-step" id="update" aria-labelledby="harness-update-title">
       <div>
         <h2 id="harness-update-title">更新已安装的学院插件</h2>
+        <p><strong>无需连接客户端，先下载更新。</strong>旧插件无法连接网页，也可以完成下面的更新步骤。</p>
         <p>已安装兼容的 <strong>DeepSeek Harness 0.2.2-rc.5</strong>，无需重装官方客户端。网页提示插件或课程版本较旧时，按下面步骤更新。</p>
         <ol>
           <li><p><strong>彻底退出Harness。</strong>从应用菜单退出；Windows也请退出托盘，先让当前任务停止。</p></li>
@@ -75,7 +77,7 @@
     <p class="harness-browser-prerequisite">网页实战的浏览器操作需要本机已有 <strong>Chrome、Edge或Chromium</strong>。优先使用已安装的Chrome或Edge，无需另外下载Playwright。</p>
     <section class="surface-card harness-install-return">
       <div><h2>装好后，回到课程开始</h2><p>输入目标并点“在DeepSeek Harness开始”。如果客户端已经打开，也可先点“连接本机客户端”；浏览器询问本地网络访问时，请允许。</p></div>
-      <a class="button primary" href="../#/workshop/personal-site-delivery">回课程继续实战 →</a>
+      <a class="button primary" href="../#/workshop/personal-site-delivery" data-harness-course-return>回课程继续实战 →</a>
     </section>
     <footer class="harness-download-footer"><p>安装与连接不会清空或迁移原有学习记录。作品保存在本机，完整同步后也能在网页缓存中查看和下载。</p></footer>
   </main>
