@@ -25,7 +25,38 @@ export class AcademyCoordinator {
     if(!['0.2.3-alpha.3','0.2.2-rc.5'].includes(targetRuntime))throw Error('未验证的Harness运行版本。');this.targetRuntime=targetRuntime;this.packageVersion=packageVersion;this.baseURL=serverURL(baseURL);this.workspaceRoot=path.resolve(workspaceRoot);this.#state=stateStore||new DeviceState(stateDirectory);this.#crypto=cryptoAPI;this.#getCourse=getCourse;this.#fetch=fetchImpl;this.#launch=launchSession;this.#stop=stopSession;this.#readEvents=readSessionEvents;this.#changed=onChange;this.#now=clock;this.vault=new RunVault(clock);
   }
   async initialize(){await this.#state.load(this.#crypto);if(this.#state.serverURL())this.baseURL=serverURL(this.#state.serverURL());await fs.mkdir(this.workspaceRoot,{recursive:true,mode:0o700});if((await fs.lstat(this.workspaceRoot)).isSymbolicLink())throw Error('实战根目录不能是符号链接。');return this;}
-  publicState(){return {protocol:'qicheng-harness/1',baseURL:this.baseURL,device:this.#state.publicIdentity(),paired:!!this.#state.credential(),error:this.#error,taskErrors:[...this.#taskErrors].map(([runId,message])=>({runId,message})),runs:[...this.#held.values()].map(v=>({id:v.run.id,courseId:v.course.id,courseVersion:v.course.version,title:v.course.title,sessionId:v.mapping.sessionId,status:v.status,ready:this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true,navigationId:v.navigationId}))};}
+  publicState(){return {protocol:'qicheng-harness/1',baseURL:this.baseURL,device:this.#state.publicIdentity(),paired:!!this.#state.credential(),error:this.#error,taskErrors:[...this.#taskErrors].map(([runId,message])=>({runId,message})),runs:[...this.#held.values()].map(v=>({id:v.run.id,courseId:v.course.id,courseVersion:v.course.version,title:v.course.title,sessionId:v.mapping.sessionId,status:v.status,ready:this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true,navigationId:v.navigationId,...this.#modelView(v)}))};}
+  #modelView(h){
+    if(!this.vault.has(h.run.id)||terminal.has(h.status))return {routingMode:'auto',modeCanChange:false,modelProfiles:null};
+    let config;try{config=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:h.mapping.sessionId,purpose:'compaction'}).config;}catch{return {routingMode:'auto',modeCanChange:false,modelProfiles:null};}
+    const profile=value=>({model:value.model,reasoningEffort:value.reasoningEffort??'high'});
+    return {routingMode:config.routingMode??'auto',modeCanChange:h.runtimeReady===true&&!h.modelBusy&&!h.syncing&&h.status!=='preparing',modelProfiles:{mentor:profile(config),execution:config.executionModel?profile(config.executionModel):null},lastModelRoute:h.modelRoutes?.at(-1)||null};
+  }
+  modelVault(){return {authorize:options=>this.authorizeModel(options),models:()=>this.vault.models(),modelConfig:model=>this.vault.modelConfig(model)};}
+  authorizeModel(options){
+    const permit=this.vault.authorize(options),h=this.#held.get(permit.runId);if(!h||h.mapping.sessionId!==options.sessionId)throw Error('本次实战会话没有可用的模型设置。');
+    const overrides=h.modelOverrides||{},config=permit.config;
+    if(overrides.routingMode!==undefined)config.routingMode=overrides.routingMode;
+    if(overrides.mentorEffort!==undefined)config.reasoningEffort=overrides.mentorEffort;
+    if(config.executionModel&&overrides.executionEffort!==undefined)config.executionModel.reasoningEffort=overrides.executionEffort;
+    return {...permit,config};
+  }
+  #editableModelRun(sessionId){
+    const h=this.runForSession(sessionId);if(!h||!this.vault.has(h.run.id)||terminal.has(h.status)||!h.runtimeReady)throw Error('这项实战尚未获授权或已结束，请回Web续做。');
+    if(h.modelBusy||h.syncing||h.status==='preparing')throw Error('当前回复仍在执行或归档，请等结束后再切换模型设置。');return h;
+  }
+  setRoutingMode(sessionId,mode){
+    if(!['auto','mentor','execution'].includes(mode))throw Error('请选择Auto或本次已配置的模型。');const h=this.#editableModelRun(sessionId);
+    const current=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId,purpose:'compaction'}).config;
+    if(mode==='execution'&&!current.executionModel)throw Error('本次没有操作模型，请先在Web模型设置中配置并更新授权。');
+    h.modelOverrides={...h.modelOverrides,routingMode:mode};this.#emit();return this.publicState();
+  }
+  setReasoningEffort(sessionId,role,effort){
+    if(!['mentor','execution'].includes(role)||!['default','low','medium','high'].includes(effort))throw Error('请选择有效模型和思考级别。');const h=this.#editableModelRun(sessionId);
+    const current=this.authorizeModel({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId,purpose:'compaction'}).config;
+    if(role==='execution'&&!current.executionModel)throw Error('本次没有操作模型，请先在Web模型设置中配置并更新授权。');
+    h.modelOverrides={...h.modelOverrides,[role==='mentor'?'mentorEffort':'executionEffort']:effort};this.#emit();return this.publicState();
+  }
   readiness(){return {ready:[...this.#held.values()].some(v=>this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true&&!terminal.has(v.status)),version:this.packageVersion,runtime:this.targetRuntime};}
   async pair(code,name='我的学院客户端',address){
     if(typeof code!=='string'||!code.trim()||code.length>100||typeof name!=='string'||name.length>100)throw Error('请输入Web显示的有效配对码。');
@@ -122,11 +153,11 @@ export class AcademyCoordinator {
     const h=this.runForSession(route?.sessionId);if(!h||h.run.id!==route.runId||!this.vault.has(h.run.id))return;
     const settings=this.vault.authorize({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:route.sessionId,purpose:'compaction'}).config;
     if(![settings.model,settings.executionModel?.model].includes(route.model)||!['mentor','execution'].includes(route.role)||!['conversation','compaction'].includes(route.purpose)||!Number.isSafeInteger(route.contextWindow)||!Number.isSafeInteger(route.maxTokens))return;
-    const record={at:new Date(this.#now()).toISOString(),model:route.model,role:route.role,reason:String(route.reason||'').slice(0,80),purpose:route.purpose,contextWindow:route.contextWindow,maxTokens:route.maxTokens,imageInput:route.imageInput===true};
+    const record={at:new Date(this.#now()).toISOString(),model:route.model,role:route.role,reason:String(route.reason||'').slice(0,80),purpose:route.purpose,contextWindow:route.contextWindow,maxTokens:route.maxTokens,imageInput:route.imageInput===true,...(['default','low','medium','high'].includes(route.reasoningEffort)?{reasoningEffort:route.reasoningEffort}:{}),...(['auto','mentor','execution'].includes(route.routingMode)?{routingMode:route.routingMode}:{})};
     if(this.vault.knownSecrets().some(secret=>JSON.stringify(record).includes(secret)))return;
     h.modelRoutes=[...(h.modelRoutes||[]),record].slice(-100);
   }
-  async actualStatus(sessionId,status){const h=this.runForSession(sessionId);if(!h)return;if(status==='running'){h.lastTurnFailed=false;await this.progress(h.run.id,'running','Harness已实际开始本轮带教。');}else if(status==='idle'){if(h.lastTurnFailed){await this.progress(h.run.id,'blocked','本轮执行未完成，原文件和错误已保留。');return;}await this.sync(h.run.id);if(h.status!=='awaiting_review'&&h.status!=='blocked')await this.progress(h.run.id,'needs_input','本轮暂停，等你继续；这不表示已验收。');}}
+  async actualStatus(sessionId,status){const h=this.runForSession(sessionId);if(!h)return;if(status==='running'){h.modelBusy=true;h.lastTurnFailed=false;await this.progress(h.run.id,'running','Harness已实际开始本轮带教。');}else if(status==='idle'){h.modelBusy=false;if(h.lastTurnFailed){await this.progress(h.run.id,'blocked','本轮执行未完成，原文件和错误已保留。');return;}await this.sync(h.run.id);if(h.status!=='awaiting_review'&&h.status!=='blocked')await this.progress(h.run.id,'needs_input','本轮暂停，等你继续；这不表示已验收。');}}
   observeEvent(sessionId,event){
     const h=this.runForSession(sessionId);if(!h||!event||!['tool/call','tool/result','tool/error','step/error','turn/end','image/offload','compaction/start','compaction/summary','compaction/end'].includes(event.type))return;
     h.observations.push({type:event.type,seq:event.seq??null,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.type==='tool/error'||event.data?.message?.isError===true?'error':'recorded'});h.observations=h.observations.slice(-100);

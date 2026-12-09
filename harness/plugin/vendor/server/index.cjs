@@ -19,6 +19,7 @@ function createServer(options={}){
   if(options.secureCookies!==undefined&&typeof options.secureCookies!=='boolean')throw new Error('secureCookies 必须是明确布尔选项。');
   const localMode=options.localBridge!==undefined,bridgeTokenMs=options.bridgeTokenMs??15*60000;
   const versions={};for(const key of ['pluginVersion','harnessVersion'])if(options[key]!==undefined){if(typeof options[key]!=='string'||options[key].length>100||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(options[key]))throw new Error('插件或Harness版本元数据无效。');versions[key]=options[key];}
+  if(options.modelConfigVersion!==undefined){if(options.modelConfigVersion!==2)throw new Error('模型配置能力版本无效。');versions.modelConfigVersion=2;}
   let localDevice;
   if(localMode){
     V.fields(options.localBridge,['deviceId','deviceToken','publicKeyJwk','fingerprint','name']);

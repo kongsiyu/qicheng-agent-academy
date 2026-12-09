@@ -2,10 +2,10 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { normalizeConfig, reply, testConnection, requestJSON } = require('../tutor-provider.js');
+const { normalizeConfig, reply, testConnection, requestJSON, readStoredConfig } = require('../tutor-provider.js');
 const catalog = require('../tutor-catalog.js');
 
-const config = { baseUrl: 'http://127.0.0.1:11434/v1/', model: 'qwen3:4b' };
+const config = { baseUrl: 'http://127.0.0.1:11434/v1/', model: 'qwen3:4b', reasoningEffort:'default' };
 const input = { courseId: 'meeting-tutor', phase: 'comprehension', message: '根据 D02 标为待确认。', history: [] };
 const completion = content => Response.json({ choices: [{ message: { content } }] });
 const modelReply = value => completion(JSON.stringify(value));
@@ -62,10 +62,10 @@ test('loads course-specific materials and supports every new course progression'
 
 test('requires an explicitly configured model and validates endpoint normalization', () => {
   assert.deepEqual(normalizeConfig({ ...config, key: '  local-key  ' }), {
-    baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', key: 'local-key'
+    baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', key: 'local-key', reasoningEffort:'default', contextWindow:262144, maxTokens:8192, executionModel:null, routingMode:'auto'
   });
   assert.deepEqual(normalizeConfig({ baseUrl: 'https://example.com/v1/chat/completions/', model: ' sample-model ' }), {
-    baseUrl: 'https://example.com/v1', model: 'sample-model', key: ''
+    baseUrl: 'https://example.com/v1', model: 'sample-model', key: '', reasoningEffort:'high', contextWindow:262144, maxTokens:8192, executionModel:null, routingMode:'auto'
   });
   assert.ok(normalizeConfig({ ...config, baseUrl: 'http://[::1]:9090/v1' }));
   for (const baseUrl of [
@@ -87,12 +87,44 @@ test('tests the requested model with a small real chat request and no transcript
     assert.equal(init.referrerPolicy, 'no-referrer');
     const request = JSON.parse(init.body);
     assert.equal(request.model, 'sample-model');
-    assert.equal(request.max_tokens, 32);
+    assert.equal(request.max_tokens, 8192);assert.equal(request.reasoning_effort,'high');
     assert.equal(request.stream, false);
     assert.deepEqual(request.messages, [{ role: 'user', content: '请只回复 OK。' }]);
     return completion('OK');
   } });
   assert.deepEqual(result, { model: 'sample-model' });
+});
+
+test('shared profiles default to high reasoning while validating the selected execution profile and routing mode',()=>{
+ const base={baseUrl:'https://explicit-model.invalid/v1',model:'primary'};
+ const value=normalizeConfig({...base,executionModel:{model:'visual',reasoningEffort:'medium',contextWindow:524288,maxTokens:16384},routingMode:'execution'});
+ assert.equal(value.reasoningEffort,'high');assert.deepEqual(value.executionModel,{model:'visual',reasoningEffort:'medium',contextWindow:524288,maxTokens:16384});assert.equal(value.routingMode,'execution');
+ assert.equal(normalizeConfig(base).executionModel,null);assert.equal(normalizeConfig({...base,executionModel:null}).executionModel,null);
+ for(const extra of [{reasoningEffort:'ultra'},{reasoningEffort:''},{reasoningEffort:null},{contextWindow:32768},{contextWindow:2097153},{maxTokens:100},{maxTokens:32769},{executionModel:{model:'visual',reasoningEffort:'unsupported'}},{executionModel:{model:''}},{routingMode:'execution'},{routingMode:'custom'}])assert.equal(normalizeConfig({...base,...extra}),null,JSON.stringify(extra));
+});
+
+test('reading shared settings can adopt an old rental execution preference without overwriting the site model or learner storage',()=>{
+ const key='qicheng.tutor.model.v1',legacyKey='qicheng.harness.models.v1',raw={baseUrl:'https://explicit-model.invalid/v1',model:'site-primary'},legacy={'rental-home-setup':{mentor:'old-course-override',execution:'visual',dual:true,contextWindow:524288,executionContextWindow:1048576,executionMaxTokens:16384}};
+ const stored=new Map([[key,JSON.stringify(raw)],[legacyKey,JSON.stringify(legacy)],['unrelated-learning','KEEP_LEARNER_RECORD']]),session=new Map([[key,'EXPLICIT_SESSION_SECRET']]);
+ const read=store=>({getItem:name=>store.get(name)||null,setItem:()=>assert.fail('read API cannot write'),removeItem:()=>assert.fail('read API cannot delete')});const before=JSON.stringify([...stored]);
+ const value=readStoredConfig(read(stored),read(session));assert.equal(value.model,'site-primary');assert.equal(value.key,'EXPLICIT_SESSION_SECRET');assert.equal(value.contextWindow,524288);assert.deepEqual(value.executionModel,{model:'visual',reasoningEffort:'high',contextWindow:1048576,maxTokens:16384});assert.equal(JSON.stringify([...stored]),before);
+ stored.set(key,JSON.stringify({...raw,contextWindow:262144,executionModel:null}));const single=readStoredConfig(read(stored),read(session));assert.equal(single.executionModel,null);assert.equal(single.contextWindow,262144,'explicit shared fields win over legacy preference');
+ stored.set(key,JSON.stringify({...raw,executionModel:{model:'shared-visual',reasoningEffort:'low'},key:'EXPLICIT_REMEMBERED_SECRET'}));assert.equal(readStoredConfig(read(stored),read(session)).executionModel.model,'shared-visual');assert.equal(readStoredConfig(read(stored),read(session)).key,'EXPLICIT_REMEMBERED_SECRET');assert.equal(stored.get('unrelated-learning'),'KEEP_LEARNER_RECORD');
+ stored.set(key,JSON.stringify(raw));stored.set(legacyKey,JSON.stringify({'rental-home-setup':{dual:true,execution:'old-unsupported',executionContextWindow:32768}}));assert.equal(readStoredConfig(read(stored),read(session)).model,'site-primary');assert.equal(readStoredConfig(read(stored),read(session)).executionModel,null,'malformed legacy preferences cannot disable a valid site connection');
+});
+
+test('actual request bodies send each selected reasoning level and keep provider-default requests uncontrolled',async()=>{
+ const settings={baseUrl:'https://explicit-model.invalid/v1',model:'primary',executionModel:{model:'visual',reasoningEffort:'low'},key:'EXPLICIT_SYNTHETIC_SECRET'};
+ const calls=[];for(const effort of [undefined,'high','medium','low','default'])await testConnection({...settings,reasoningEffort:effort},{fetch:async(_url,init)=>{calls.push(JSON.parse(init.body));return completion('OK');}});
+ assert.deepEqual(calls.map(body=>body.reasoning_effort),['high','high','medium','low',undefined]);assert.deepEqual(calls.map(body=>body.max_tokens),[8192,8192,8192,8192,32]);assert.ok(calls.every(body=>body.model==='primary'&&!JSON.stringify(body).includes('EXPLICIT_SYNTHETIC_SECRET')));
+ await testConnection({...settings,...settings.executionModel},{fetch:async(_url,init)=>{const body=JSON.parse(init.body);assert.equal(body.model,'visual');assert.equal(body.reasoning_effort,'low');return completion('OK');}});
+ await reply({...config,reasoningEffort:'high'},input,{fetch:async(_url,init)=>{const body=JSON.parse(init.body);assert.equal(body.reasoning_effort,'high');assert.equal(body.max_tokens,8192);assert.equal(body.messages.at(-1).content.includes('/no_think'),false);return modelReply({text:'按高思考配置得到的合成最终答复。',advance:false});}});
+});
+
+test('reasoning incompatibility is reported without silently dropping the requested level or retrying at a lower level',async()=>{
+ for(const streamed of [false,true]){let calls=0;const fetch=async(_url,init)=>{calls++;assert.equal(JSON.parse(init.body).reasoning_effort,'high');return Response.json({error:{param:'reasoning_effort',message:'Selected model does not support reasoning_effort'}},{status:400});};
+  await assert.rejects(()=>streamed?reply({...config,reasoningEffort:'high'},input,{fetch,onDelta(){}}):testConnection({...config,reasoningEffort:'high'},{fetch}),failure=>failure.code==='reasoning');assert.equal(calls,1);
+ }
 });
 
 test('sends authored context and bounded history and restricts advancement to course phases', async () => {
@@ -115,7 +147,7 @@ test('sends authored context and bounded history and restricts advancement to co
   assert.deepEqual(request.messages.slice(1), [
     { role: 'assistant', content: '先看 D02。' },
     { role: 'user', content: '看过了。' },
-    { role: 'user', content: input.message + '\n/no_think' }
+    { role: 'user', content: input.message }
   ]);
   assert.deepEqual(await reply(config, { ...input, phase: 'complete' }, options), { text: '找到了原文依据。', advance: false });
 });

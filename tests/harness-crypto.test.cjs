@@ -18,6 +18,14 @@ test('two configured model budgets stay inside the same encrypted run grant, wit
  for(const patch of [{contextWindow:32768},{contextWindow:262144.5},{maxTokens:999999},{vision:'yes'},{executionModel:{model:'terra',key:'another secret'}},{executionModel:{model:'terra',baseUrl:'https://other.invalid'}},{executionModel:{model:'terra',contextWindow:131072}}])await assert.rejects(Crypto.encryptAuthorization({...input,...patch},first.publicKeyJwk,m),safeFailure);
 });
 
+test('independent route thinking and manual selection are encrypted and reject unsupported levels or a missing second model',async()=>{
+ const m=metadata(first),input={...config,reasoningEffort:'high',routingMode:'execution',executionModel:{model:'operator',reasoningEffort:'low',contextWindow:262144,maxTokens:8192}};
+ const envelope=await Crypto.encryptAuthorization(input,first.publicKeyJwk,m),value=await Crypto.decryptAuthorization(envelope,first.privateKeyJwk,m);
+ assert.deepEqual(value,{...normalized,reasoningEffort:'high',routingMode:'execution',executionModel:{model:'operator',contextWindow:262144,maxTokens:8192,reasoningEffort:'low'}});assert.equal(JSON.stringify(envelope).includes('reasoningEffort'),false);assert.equal(JSON.stringify(envelope).includes('operator'),false);
+ const providerDefault={...input,reasoningEffort:'default',routingMode:'auto',executionModel:{model:'operator',reasoningEffort:'medium'}};assert.equal((await Crypto.decryptAuthorization(await Crypto.encryptAuthorization(providerDefault,first.publicKeyJwk,m),first.privateKeyJwk,m)).reasoningEffort,'default');
+ for(const patch of [{reasoningEffort:'max'},{reasoningEffort:false},{reasoningEffort:' HIGH'},{routingMode:'random'},{routingMode:1},{routingMode:'execution',executionModel:undefined},{executionModel:{model:'operator',reasoningEffort:'off'}},{executionModel:{model:'operator',routingMode:'mentor'}},{executionModel:{model:'operator',key:'PRIVATE_INPUT_SECRET'}}])await assert.rejects(Crypto.encryptAuthorization({...input,...patch},first.publicKeyJwk,m),safeFailure);
+});
+
 test('real RSA3072/AES256-GCM roundtrip preserves only normalized per-run model settings without mutating callers',async()=>{
   const meta=metadata(first),before=JSON.stringify({config,meta,first}),envelope=await Crypto.encryptAuthorization(config,first.publicKeyJwk,meta);
   assert.equal(envelope.algorithm,'RSA-OAEP-256+A256GCM');assert.deepEqual(Object.keys(envelope.metadata),Object.keys(meta).sort());

@@ -66,7 +66,7 @@
     for(const key of Reflect.ownKeys(raw))if(typeof raw[key]!=='string'||raw[key]!==metadata[key])fail('mismatch');
   }
   function normalizeConfig(raw,strict=false){
-    if(!plain(raw))fail('config');if(strict)fields(raw,['baseUrl','model','key','protocol','contextWindow','maxTokens','vision','executionModel'],['baseUrl','model','key','protocol'],'config');
+    if(!plain(raw))fail('config');if(strict)fields(raw,['baseUrl','model','key','protocol','contextWindow','maxTokens','vision','reasoningEffort','routingMode','executionModel'],['baseUrl','model','key','protocol'],'config');
     const address=property(raw,'baseUrl'),modelValue=property(raw,'model'),keyValue=property(raw,'key'),protocol=property(raw,'protocol');
     if(typeof address!=='string'||address.length>2048||typeof modelValue!=='string'||keyValue!=null&&typeof keyValue!=='string'||protocol!==undefined&&protocol!=='openai-completions')fail('config');
     const model=modelValue.trim(),key=(keyValue||'').trim();
@@ -77,14 +77,16 @@
     const path=url.pathname.replace(/\/+$/,'').replace(/\/chat\/completions$/,'').replace(/\/+$/,'');
     const settings={baseUrl:url.origin+path,model,key,protocol:'openai-completions'};
     function profile(value,execution=false){
-      if(execution)fields(value,['model','contextWindow','maxTokens','vision'],['model'],'config');
+      if(execution)fields(value,['model','contextWindow','maxTokens','vision','reasoningEffort'],['model'],'config');
       const result={};
       if(execution){const id=property(value,'model');if(typeof id!=='string'||!id.trim()||id.trim().length>200||/[\u0000-\u001f\u007f]/.test(id))fail('config');result.model=id.trim();}
       for(const [name,min,max]of [['contextWindow',262144,2097152],['maxTokens',1024,32768]]){const v=property(value,name);if(v!==undefined){if(!Number.isSafeInteger(v)||v<min||v>max)fail('config');result[name]=v;}}
       const vision=property(value,'vision');if(vision!==undefined){if(typeof vision!=='boolean')fail('config');result.vision=vision;}
+      const effort=property(value,'reasoningEffort');if(effort!==undefined){if(!['default','low','medium','high'].includes(effort))fail('config');result.reasoningEffort=effort;}
       return result;
     }
     Object.assign(settings,profile(raw));const execution=property(raw,'executionModel');if(execution!==undefined)settings.executionModel=profile(execution,true);
+    const routingMode=property(raw,'routingMode');if(routingMode!==undefined){if(!['auto','mentor','execution'].includes(routingMode)||routingMode==='execution'&&!settings.executionModel)fail('config');settings.routingMode=routingMode;}
     return settings;
   }
   const aad=metadata=>new TextEncoder().encode(JSON.stringify(metadata));
