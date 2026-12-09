@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -52,6 +53,21 @@ jobs:
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/qicheng-public-site
+      - name: Wait for uploaded Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          for attempt in $(seq 1 15)
+          do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[] | select(.name == env.PAGES_ARTIFACT_NAME and .expired == false) | .id' > "${RUNNER_TEMP}/qicheng-pages-artifact-id" && test -s "${RUNNER_TEMP}/qicheng-pages-artifact-id"
+            then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The uploaded Pages artifact is not available yet."
+          exit 1
       - name: Deploy to Pages
         id: deployment
         uses: actions/deploy-pages@v4
