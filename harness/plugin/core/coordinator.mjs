@@ -90,6 +90,14 @@ export class AcademyCoordinator {
   async close(){this.#controller?.abort();await this.worker;for(const h of this.#held.values())await this.#stop(h.mapping.sessionId).catch(()=>{});this.vault.clear();}
   runForSession(sessionId){const id=this.vault.sessionRun(sessionId);return id?this.#held.get(id):undefined;}
   teaching(sessionId){const h=this.runForSession(sessionId);return h?{course:h.course,run:h.run,directory:h.directory}:null;}
+  recordModelRoute(route){
+    const h=this.runForSession(route?.sessionId);if(!h||h.run.id!==route.runId||!this.vault.has(h.run.id))return;
+    const settings=this.vault.authorize({provider:'qicheng-academy',model:this.vault.modelForRun(h.run.id),sessionId:route.sessionId,purpose:'compaction'}).config;
+    if(![settings.model,settings.executionModel?.model].includes(route.model)||!['mentor','execution'].includes(route.role)||!['conversation','compaction'].includes(route.purpose)||!Number.isSafeInteger(route.contextWindow)||!Number.isSafeInteger(route.maxTokens))return;
+    const record={at:new Date(this.#now()).toISOString(),model:route.model,role:route.role,reason:String(route.reason||'').slice(0,80),purpose:route.purpose,contextWindow:route.contextWindow,maxTokens:route.maxTokens,imageInput:route.imageInput===true};
+    if(this.vault.knownSecrets().some(secret=>JSON.stringify(record).includes(secret)))return;
+    h.modelRoutes=[...(h.modelRoutes||[]),record].slice(-100);
+  }
   async actualStatus(sessionId,status){const h=this.runForSession(sessionId);if(!h)return;if(status==='running'){h.lastTurnFailed=false;await this.progress(h.run.id,'running','Harness已实际开始本轮带教。');}else if(status==='idle'){if(h.lastTurnFailed){await this.progress(h.run.id,'blocked','本轮执行未完成，原文件和错误已保留。');return;}await this.sync(h.run.id);if(h.status!=='awaiting_review'&&h.status!=='blocked')await this.progress(h.run.id,'needs_input','本轮暂停，等你继续；这不表示已验收。');}}
   observeEvent(sessionId,event){
     const h=this.runForSession(sessionId);if(!h||!event||!['tool/call','tool/result','tool/error','step/error','turn/end','image/offload','compaction/start','compaction/summary','compaction/end'].includes(event.type))return;
@@ -100,10 +108,10 @@ export class AcademyCoordinator {
     const replay=await this.#readEvents(h.mapping.sessionId);const bySeq=new Map();
     for(const event of replay||[])if(event&&['tool/call','tool/result','image/offload','compaction/start','compaction/summary','compaction/end','turn/end'].includes(event.type)&&Number.isSafeInteger(event.seq))bySeq.set(event.seq,{type:event.type,seq:event.seq,at:Number.isFinite(event.time)?new Date(event.time).toISOString():null,name:typeof event.data?.name==='string'?event.data.name.slice(0,120):typeof event.data?.message?.name==='string'?event.data.message.name.slice(0,120):null,outcome:event.data?.message?.isError===true||event.data?.reason?.kind==='error'||event.data?.error?'error':'recorded'});
     for(const event of h.observations)bySeq.set(event.seq,event);h.observations=[...bySeq.values()].sort((a,b)=>a.seq-b.seq).slice(-100);
-    if(!h.observations.length)return null;
+    if(!h.observations.length&&!h.modelRoutes?.length)return null;
     // This reserved export is constructed from actual DSH events in memory;
     // a model-authored file with the same name is never read as evidence.
-    const bytes=Buffer.from(JSON.stringify({protocol:'qicheng-harness/1',runId:h.run.id,sessionId:h.mapping.sessionId,courseVersion:h.course.version,coverage:'recorded-events-only; no acceptance inference',events:h.observations},null,2));
+    const bytes=Buffer.from(JSON.stringify({protocol:'qicheng-harness/1',runId:h.run.id,sessionId:h.mapping.sessionId,courseVersion:h.course.version,coverage:'recorded-events-only; no acceptance inference',events:h.observations,...(h.modelRoutes?.length?{modelRequests:h.modelRoutes,modelRequestScope:'actual remote dispatch attempts; not completion or provider capacity proof'}:{})},null,2));
     const target=await checkedPath(h.directory,'evidence/academy-execution.json'),file=await fs.open(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_TRUNC|fs.constants.O_NOFOLLOW,0o600);try{await file.writeFile(bytes);}finally{await file.close();}
     return {path:'evidence/academy-execution.json',mime:'application/json',sha256:sha256(bytes),base64:bytes.toString('base64')};
   }

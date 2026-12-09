@@ -11,6 +11,12 @@ const metadata=identity=>({protocol:'qicheng-harness/1',runId:randomUUID(),cours
 const canonical=value=>JSON.stringify(Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])));
 const clone=value=>JSON.parse(JSON.stringify(value));
 const safeFailure=error=>{assert.match(error.code,/^harness_crypto_/);assert.doesNotMatch(error.message+JSON.stringify(error),/PRIVATE_TEST_API_KEY|PRIVATE_THROWN_SECRET|PRIVATE_INPUT_SECRET/);assert.ok(error.message.length<200);return true;};
+test('two configured model budgets stay inside the same encrypted run grant, with no second endpoint or key',async()=>{
+ const m=metadata(first),input={...config,contextWindow:262144,maxTokens:8192,executionModel:{model:'gpt-6.1-terra',contextWindow:524288,maxTokens:16384,vision:true}};
+ const envelope=await Crypto.encryptAuthorization(input,first.publicKeyJwk,m);assert.equal(JSON.stringify(envelope).includes('gpt-6.1-terra'),false);
+ assert.deepEqual(await Crypto.decryptAuthorization(envelope,first.privateKeyJwk,m),{...normalized,contextWindow:262144,maxTokens:8192,executionModel:{model:'gpt-6.1-terra',contextWindow:524288,maxTokens:16384,vision:true}});
+ for(const patch of [{contextWindow:32768},{contextWindow:262144.5},{maxTokens:999999},{vision:'yes'},{executionModel:{model:'terra',key:'another secret'}},{executionModel:{model:'terra',baseUrl:'https://other.invalid'}},{executionModel:{model:'terra',contextWindow:131072}}])await assert.rejects(Crypto.encryptAuthorization({...input,...patch},first.publicKeyJwk,m),safeFailure);
+});
 
 test('real RSA3072/AES256-GCM roundtrip preserves only normalized per-run model settings without mutating callers',async()=>{
   const meta=metadata(first),before=JSON.stringify({config,meta,first}),envelope=await Crypto.encryptAuthorization(config,first.publicKeyJwk,meta);

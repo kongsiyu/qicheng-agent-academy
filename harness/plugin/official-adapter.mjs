@@ -4,29 +4,30 @@ import {LlmAdapter,LlmError,IMAGE_OFFLOAD_REQUIRED_CODE,resolveRetryPolicy,resol
 import {PiAiAdapter} from '@deepseek-ai/dsh-llm-pi-ai';
 import {createProvider} from '@earendil-works/pi-ai/models';
 import * as completions from '@earendil-works/pi-ai/api/openai-completions';
+import {describeModelConfig,selectModelRoute,remoteRequestOptions,routeDiagnostic} from './core/model-routing.mjs';
 
 export const PROVIDER='qicheng-academy';
-const visionTrialModels=new Set(['gpt-6-luna']);
 const noCredentials={read:async()=>undefined,list:async()=>[],modify:async()=>{throw Error('学院会话不写入通用凭据。');},delete:async()=>{}};
 function delegate(config,ctx){
   // pi-ai requires numeric catalog placeholders internally. DSH's public
   // adapter maps usage to token counts only; these values are never a quote.
-  const model={id:config.model,name:config.model,api:'openai-completions',provider:PROVIDER,baseUrl:config.baseUrl,reasoning:false,input:visionTrialModels.has(config.model)?['text','image']:['text'],contextWindow:32768,maxTokens:4096,cost:{input:0,output:0,cacheRead:0,cacheWrite:0},compat:{supportsStore:false,supportsDeveloperRole:false,maxTokensField:'max_tokens'}};
+  const model={id:config.model,name:config.model,api:'openai-completions',provider:PROVIDER,baseUrl:config.baseUrl,reasoning:false,input:config.vision?['text','image']:['text'],contextWindow:config.contextWindow,maxTokens:config.maxTokens,cost:{input:0,output:0,cacheRead:0,cacheWrite:0},compat:{supportsStore:false,supportsDeveloperRole:false,maxTokensField:'max_tokens'}};
   const piProvider=createProvider({id:PROVIDER,name:'启程学院 · 本次实战',baseUrl:config.baseUrl,models:[model],auth:{apiKey:{name:'Run memory',resolve:async({credential})=>credential?.key?{auth:{apiKey:credential.key}}:undefined}},api:completions});
-  const profile={provider:PROVIDER,displayName:'启程学院 · 本次实战',api:'openai-completions',baseURL:config.baseUrl,piProvider,modelErrors:new Map(),configuredMaxTokens:new Map([[config.model,4096]]),streamIdleTimeoutMs:180000,maxRequestImageBytes:8*1024*1024,maxRequestImages:3,imageOffloadCountQuantum:1,requestImageBudgetCount:1,requestImagePixelBudget:1024*1024,requestImageMaxBytes:1024*1024,maxImageBytes:1024*1024,retryPolicy:resolveRetryPolicy(undefined,'Academy route')};
+  const profile={provider:PROVIDER,displayName:'启程学院 · 本次实战',api:'openai-completions',baseURL:config.baseUrl,piProvider,modelErrors:new Map(),configuredMaxTokens:new Map([[config.model,config.maxTokens]]),streamIdleTimeoutMs:180000,maxRequestImageBytes:8*1024*1024,maxRequestImages:3,imageOffloadCountQuantum:1,requestImageBudgetCount:1,requestImagePixelBudget:1024*1024,requestImageMaxBytes:1024*1024,maxImageBytes:1024*1024,retryPolicy:resolveRetryPolicy(undefined,'Academy route')};
   return new PiAiAdapter({profiles:()=>new Map([[PROVIDER,profile]]),resolveApiKey:async()=>config.key||'qicheng-no-key-local-endpoint',auth:{credentials:noCredentials,authContext:{env:async()=>undefined,fileExists:async()=>false}},resolveAttachments:()=>ctx?.get?.('attachments'),resolveImageAccess:(attachments,ref)=>resolveImageAttachmentAccess(attachments,hostPath=>ctx?.get?.('fs')?.processPathFromHostPath(hostPath),ref)});
 }
 export class AcademyAdapter extends LlmAdapter {
-  #vault;#ctx;
-  constructor(vault,ctx){super();this.#vault=vault;this.#ctx=ctx;}
+  #vault;#ctx;#onRoute;
+  constructor(vault,ctx,{onRoute}={}){super();this.#vault=vault;this.#ctx=ctx;this.#onRoute=onRoute;}
   providerInfo(){return {id:PROVIDER,name:'启程学院 · 本次实战'};}
-  async listModels(){return this.#vault.models().map(id=>({provider:PROVIDER,id,name:id,inputModalities:visionTrialModels.has(id)?['text','image']:['text'],description:'仅本次实战；视觉能力以实际模型响应为准，未知模型保留文字/DOM检查。价格以服务商账单为准。'}));}
-  async resolveModel(provider,model){if(provider!==PROVIDER||!this.#vault.models().includes(model))throw new LlmError('本次实战没有可用模型授权。','MISSING_CREDENTIAL');return delegate({model,baseUrl:'https://descriptor.invalid/v1',key:''},this.#ctx).resolveModel(provider,model);}
+  async listModels(){return this.#vault.models().map(id=>{const descriptor=describeModelConfig(this.#vault.modelConfig(id));return {provider:PROVIDER,id,name:id,inputModalities:descriptor.vision?['text','image']:['text'],description:'仅本次实战授权的逻辑模型；上下文与图像声明来自本次配置，实际长窗和视觉效果需单独验证。价格以服务商账单为准。'};});}
+  async resolveModel(provider,model){if(provider!==PROVIDER||!this.#vault.models().includes(model))throw new LlmError('本次实战没有可用模型授权。','MISSING_CREDENTIAL');const descriptor=describeModelConfig(this.#vault.modelConfig(model));return delegate({model,baseUrl:'https://descriptor.invalid/v1',key:'',contextWindow:descriptor.contextWindow,maxTokens:descriptor.maxTokens,vision:descriptor.vision},this.#ctx).resolveModel(provider,model);}
   async *stream(options){
     let permit;try{permit=this.#vault.authorize(options);}catch{throw new LlmError('此会话没有本次实战的模型授权，请回Web续做。','MISSING_CREDENTIAL');}
-    const inner=delegate(permit.config,this.#ctx),secret=permit.config.key;
+    const route=selectModelRoute(permit.config,options),inner=delegate({...permit.config,...route.profile},this.#ctx),secret=permit.config.key;
+    try{const observation=this.#onRoute?.(routeDiagnostic(permit,options,route));if(observation&&typeof observation.then==='function')Promise.resolve(observation).catch(()=>{});}catch{}
     const scrub=value=>{if(typeof value==='string')return secret?value.split(secret).join('[凭据已隐藏]'):value;if(Array.isArray(value))return value.map(scrub);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,scrub(v)]));return value;};
-    try{for await(const chunk of inner.stream(options)){this.#vault.authorize(options);const safe=scrub(chunk);if(safe.type==='usage'){delete safe.usage.cost;delete safe.usage.totalCost;delete safe.usage.price;}if(safe.type==='finish'&&safe.reason?.kind==='error'&&safe.reason.failure?.code==='INVALID_REQUEST'&&JSON.stringify(options.messages).includes('"image"'))safe.reason.failure.message='当前Web模型未能接受截图请求。已有源码和DOM检查仍保留；视觉尚未验证，请用支持图像的模型在Web重新授权。';yield safe;}}
+    try{for await(const chunk of inner.stream(remoteRequestOptions(options,route))){this.#vault.authorize(options);const safe=scrub(chunk);if(safe.type==='usage'){delete safe.usage.cost;delete safe.usage.totalCost;delete safe.usage.price;}if(safe.type==='finish'&&safe.reason?.kind==='error'&&safe.reason.failure?.code==='INVALID_REQUEST'&&JSON.stringify(options.messages).includes('"image"'))safe.reason.failure.message='当前Web模型未能接受截图请求。已有源码和DOM检查仍保留；视觉尚未验证，请用支持图像的模型在Web重新授权。';yield safe;}}
     catch(error){
       // The Host recovers this structured failure by recording image/offload
       // and retrying. Rebuilding it with only its code loses offloadImages and

@@ -70,6 +70,12 @@ test('a rejected old course hash cannot prevent a later canonical course run fro
 test('authorization expiry revokes the exact run and never falls back to other model credentials',()=>{
   let now=Date.now();const v=new RunVault(()=>now),runId=randomUUID(),sessionId=randomUUID();v.grant(runId,sessionId,{baseUrl:'https://synthetic.invalid',model:'synthetic-fixture',key:secret},{runId,courseId:course.id,courseVersion:course.version,expiresAt:new Date(now+1000).toISOString()},course);assert.equal(v.authorize(requestOptions(sessionId)).config.key,secret);now+=1001;assert.equal(v.has(runId),false);assert.throws(()=>v.authorize(requestOptions(sessionId)));v.clear();assert.deepEqual(v.models(),[]);
 });
+test('execution model settings cannot mutate a grant or become a directly reusable session credential',()=>{
+ const v=new RunVault(),runId=randomUUID(),sessionId=randomUUID(),settings={baseUrl:'https://synthetic.invalid',model:'gpt-6-luna',key:secret,contextWindow:524288,maxTokens:16384,executionModel:{model:'gpt-6.1-terra',contextWindow:262144,maxTokens:8192,vision:true}};
+ v.grant(runId,sessionId,settings,{runId,courseId:course.id,courseVersion:course.version,expiresAt:new Date(Date.now()+60000).toISOString()},course);settings.executionModel.model='not-authorized';
+ const options=requestOptions(sessionId,'gpt-6-luna'),permit=v.authorize(options);assert.equal(permit.config.executionModel.model,'gpt-6.1-terra');permit.config.executionModel.model='mutated-return';assert.equal(v.authorize(options).config.executionModel.model,'gpt-6.1-terra');
+ assert.throws(()=>v.authorize({...options,model:'gpt-6.1-terra'}));assert.throws(()=>v.authorize({...options,sessionId:randomUUID()}));assert.deepEqual(v.models(),['gpt-6-luna']);const descriptor=v.modelConfig('gpt-6-luna');assert.equal(descriptor.contextWindow,262144);assert.equal(descriptor.maxTokens,8192);assert.equal(JSON.stringify(descriptor).includes(secret),false);assert.equal(descriptor.key,undefined);
+});
 
 test('two live runs select their own models and cannot borrow each other’s authorization',async t=>{
   const f=await fixture(t),first=await f.start('synthetic-first'),second=await f.start('synthetic-second'),c=f.coordinator;

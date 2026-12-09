@@ -66,7 +66,7 @@
     for(const key of Reflect.ownKeys(raw))if(typeof raw[key]!=='string'||raw[key]!==metadata[key])fail('mismatch');
   }
   function normalizeConfig(raw,strict=false){
-    if(!plain(raw))fail('config');if(strict)fields(raw,['baseUrl','model','key','protocol'],undefined,'config');
+    if(!plain(raw))fail('config');if(strict)fields(raw,['baseUrl','model','key','protocol','contextWindow','maxTokens','vision','executionModel'],['baseUrl','model','key','protocol'],'config');
     const address=property(raw,'baseUrl'),modelValue=property(raw,'model'),keyValue=property(raw,'key'),protocol=property(raw,'protocol');
     if(typeof address!=='string'||address.length>2048||typeof modelValue!=='string'||keyValue!=null&&typeof keyValue!=='string'||protocol!==undefined&&protocol!=='openai-completions')fail('config');
     const model=modelValue.trim(),key=(keyValue||'').trim();
@@ -75,7 +75,17 @@
     const loopback=url.hostname==='localhost'||url.hostname==='[::1]'||/^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(url.hostname);
     if(!(url.protocol==='https:'||url.protocol==='http:'&&loopback)||url.username||url.password||url.search||url.hash)fail('config');
     const path=url.pathname.replace(/\/+$/,'').replace(/\/chat\/completions$/,'').replace(/\/+$/,'');
-    return {baseUrl:url.origin+path,model,key,protocol:'openai-completions'};
+    const settings={baseUrl:url.origin+path,model,key,protocol:'openai-completions'};
+    function profile(value,execution=false){
+      if(execution)fields(value,['model','contextWindow','maxTokens','vision'],['model'],'config');
+      const result={};
+      if(execution){const id=property(value,'model');if(typeof id!=='string'||!id.trim()||id.trim().length>200||/[\u0000-\u001f\u007f]/.test(id))fail('config');result.model=id.trim();}
+      for(const [name,min,max]of [['contextWindow',262144,2097152],['maxTokens',1024,32768]]){const v=property(value,name);if(v!==undefined){if(!Number.isSafeInteger(v)||v<min||v>max)fail('config');result[name]=v;}}
+      const vision=property(value,'vision');if(vision!==undefined){if(typeof vision!=='boolean')fail('config');result.vision=vision;}
+      return result;
+    }
+    Object.assign(settings,profile(raw));const execution=property(raw,'executionModel');if(execution!==undefined)settings.executionModel=profile(execution,true);
+    return settings;
   }
   const aad=metadata=>new TextEncoder().encode(JSON.stringify(metadata));
   async function fingerprint(publicKeyJwk){return protect('key',async()=>{

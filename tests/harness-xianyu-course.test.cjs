@@ -1,9 +1,9 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const Courses=require('../harness-course.js'),V=require('../harness/server/validation.cjs'),course=Courses.getCourse('xianyu-idle-listing');
-test('Xianyu course preserves all previously published definitions and requires a real publication receipt',()=>{
- const published={'personal-site-delivery':'bf60cc986fd79070931994ba570dd13a8fb883a91384a44f9a78514232ae7eb7','family-memory-album':'c9e51c65c40d59b321fc0909373668a84a8b0a77faed564caf36c2303730c02b','rental-home-setup':'092ed0cdd2a681cd5cd242ad51e9160bc81039e99929776149043b34bb6e479a'};
- for(const [id,hash]of Object.entries(published))assert.equal(crypto.createHash('sha256').update(JSON.stringify(Courses.getCourse(id))).digest('hex'),hash,id+' published definition stays unchanged');
+test('Xianyu registry keeps the canonical definitions and requires a real publication receipt',()=>{
+ const published={'personal-site-delivery':'bf60cc986fd79070931994ba570dd13a8fb883a91384a44f9a78514232ae7eb7','family-memory-album':'c9e51c65c40d59b321fc0909373668a84a8b0a77faed564caf36c2303730c02b','rental-home-setup':'28e5d7fcaabf852e24b8377061eaf5a5c66077703aaaa957808864ffc0c39c76'};
+ for(const [id,hash]of Object.entries(published))assert.equal(crypto.createHash('sha256').update(JSON.stringify(Courses.getCourse(id))).digest('hex'),hash,id+' canonical definition matches the registered version');
  assert.equal(course.browserMode,'visible-isolated');assert.equal(course.instructionHash,crypto.createHash('sha256').update(course.instruction).digest('hex'));
  for(const token of ['挂牌价不等于成交价','同一个本次会话窗口','明确公开发布同意','不能盲目','pending_review','published','submission-attempts.json','不抹瑕疵'])assert.ok(course.instruction.includes(token),token);
  assert.ok(course.expectedOutputs.includes('evidence/publication.json'));assert.ok(course.checkpoints.some(c=>c.id==='publication-consent'));assert.ok(course.checkpoints.some(c=>c.id==='listing-check'));

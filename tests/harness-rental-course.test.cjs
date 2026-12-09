@@ -13,20 +13,21 @@ const rental=Courses.getCourse('rental-home-setup');
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 const artifact=(filename,content,mime)=>{const bytes=Buffer.from(content);return {path:filename,mime,sha256:sha(bytes),base64:bytes.toString('base64')};};
 
-test('the rental course adds a separate identity while preserving both published definitions byte for byte',()=>{
+test('the rental course keeps its separate identity and preserves the other three complete definitions',()=>{
   const prior={
     'personal-site-delivery':'bf60cc986fd79070931994ba570dd13a8fb883a91384a44f9a78514232ae7eb7',
-    'family-memory-album':'c9e51c65c40d59b321fc0909373668a84a8b0a77faed564caf36c2303730c02b'
+    'family-memory-album':'c9e51c65c40d59b321fc0909373668a84a8b0a77faed564caf36c2303730c02b',
+    'xianyu-idle-listing':'346293a39a4e0ec19746ce5813a6011fd2b475e034ef563b9a58fbeac05f002f'
   };
   for(const [id,digest]of Object.entries(prior))assert.equal(sha(JSON.stringify(Courses.getCourse(id))),digest,id+' must keep its complete versioned contract');
-  assert.ok(rental);assert.equal(rental.version,'2026-12-07.5');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);
-  assert.deepEqual(Courses.listCourses().slice(0,3).map(item=>item.id),[...Object.keys(prior),rental.id]);
+  assert.ok(rental);assert.equal(rental.version,'2026-12-09.2');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);assert.equal(rental.browserMode,'visible-isolated');
+  assert.deepEqual(Courses.listCourses().map(item=>item.id),['personal-site-delivery','family-memory-album',rental.id,'xianyu-idle-listing']);
   assert.deepEqual(rental.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(rental.modelPurposes,['conversation','compaction']);
   assert.throws(()=>{rental.checkpoints[0].evidence='already passed';},TypeError);assert.throws(()=>{rental.inputPolicy.textExtensions.push('.pdf');},TypeError);
   const all=Courses.listCourses();all.splice(0,all.length);assert.equal(Courses.getCourse(rental.id),rental);assert.equal(Courses.getCourse('rental'),null);
 });
 
-test('browser course loading has the same rental hash and a detached three-course list',()=>{
+test('browser course loading has the same rental hash and a detached course list',()=>{
   const context={};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../harness-course.js'),'utf8'),context);
   const browser=context.AcademyHarnessCourses;assert.deepEqual(JSON.parse(JSON.stringify(browser.getCourse(rental.id))),rental);assert.equal(Object.isFrozen(browser.getCourse(rental.id).milestones),true);
   browser.listCourses().pop();assert.equal(browser.listCourses().length,Courses.listCourses().length);
@@ -65,11 +66,15 @@ test('consultation and recommendation teaching retains the source, approval and 
   for(const field of ['listingId','observedAt','availability','duplicateOf','sourceType','listingRef','approvedText','authorization','sendEvidenceRef','replies'])assert.ok(text.includes(field),field);
   assert.match(text,/具体平台\/收件对象、房源ID、准备发送的原文和允许的后续范围/);assert.match(text,/当次明确允许后才操作/);assert.match(text,/连续追问不反复审批/);assert.match(text,/新增对象、房源或扩大内容时再确认/);
   assert.match(text,/不伪造回执、聊天记录或房东答复/);assert.match(text,/超时或状态不明先核对目标会话/);assert.match(text,/不绕过登录\/验证码/);assert.match(text,/不发送真实姓名、手机号、证件/);assert.match(text,/不替本人支付定金\/租金、签约或承诺入住/);
-  assert.match(text,/没有同一会话可视接管/);assert.match(text,/浏览器\/App登录态不共享/);assert.match(text,/Forbidden不等于未登录/);assert.match(text,/实际咨询回执，标为learner来源/);assert.match(text,/不得承诺本人登录后AI可续发/);assert.match(text,/不能把本人截图\/文本当作工具亲自访问或已发送回执/);assert.match(text,/实际可用表单在本人授权后可操作/);
+  assert.match(text,/本次独立可见浏览器/);assert.match(text,/其它浏览器\/App登录态不共享/);assert.match(text,/403\/Forbidden只说明实际访问受限，不能当作验证码或未登录/);assert.match(text,/本人主动带回的资料\/回执仍标learner/);assert.match(text,/不能把本人截图\/文本当作工具亲自访问或已发送回执/);assert.match(text,/实际可用表单在本人授权后可操作/);
   assert.match(text,/仅当前工具会话确实可访问并发送时/);assert.match(text,/相关checks\.source为learner，不改标为客户端tool发送或读取/);
-  assert.doesNotMatch(text,/遇登录或验证码由本人完成/);
+  assert.match(text,/等待本人明确回复“已完成”后才重读业务页面，由AI继续找源、筛选和核实/);assert.match(text,/等待期间不反复截图或读取登录输入/);assert.match(text,/不默认要求学员找链接/);assert.match(text,/通过ask_user（如可用）请本人在这个窗口完成/);
+  assert.match(text,/普通咨询\/推广遮挡先由AI检查可见关闭按钮并自行关闭/);assert.match(text,/含“请先登录后再咨询经纪人”等字样不等于公开找房必须登录/);assert.match(text,/只有当前目标确实需要登录或出现真实验证码时/);assert.match(text,/不能为找公开房源先要求登录咨询，更不能为了测试制造验证码/);
+  assert.match(text,/未获准咨询不点咨询\/联系/);
+  assert.match(rental.opening,/普通咨询\/推广遮挡由AI先关可见关闭按钮或走已见公开租房入口/);
+  assert.doesNotMatch(text,/没有同一会话可视接管|请本人在自己的浏览器\/App完成该段/);
   assert.match(text,/失效、租出、价格变更或新增关键回复时更新状态并重算比较/);assert.match(text,/实地或有效测量未核就保留未知/);assert.match(text,/选房由本人决定/);assert.match(text,/实际生成第二版对比/);
-  assert.match(rental.startAuthorization,/当次明确允许/);assert.match(rental.startAuthorization,/登录态不会共享给AI/);assert.match(rental.opening,/不一次问完整需求表/);
+  assert.match(rental.startAuthorization,/当次明确允许/);assert.match(rental.startAuthorization,/同一窗口完成、明确回复后重读页面继续/);assert.match(rental.opening,/不一次问完整需求表/);
 });
 
 test('furnishing depends on confirmed room facts and verifiable products instead of an automatic purchase',()=>{
@@ -108,7 +113,7 @@ test('room plans show sourced product photos in the actual room without treating
 
 test('coarse-area discovery tries visible rental-platform navigation before asking learners to source links',()=>{
   const text=rental.instruction;
-  assert.match(rental.opening,/从公开租房平台的城市\/区域\/租房导航实际找/);assert.match(rental.opening,/多个具体来源确实受限再请本人带回资料/);
+  assert.match(rental.opening,/从公开租房平台的城市\/区域\/租房导航实际找/);assert.match(rental.opening,/ask_user等待明确回复后AI重读页面继续，不默认请本人找链接/);
   assert.match(text,/通用搜索引擎429或验证码不等于所有房源站点受限/);assert.match(text,/记录实际最终URL/);
   for(const url of ['https://m.fang.com/','https://www.leyoujia.com/'])assert.ok(text.includes(url));
   assert.match(text,/不把找链接默认交给学员/);assert.match(text,/不允许用其它方法绕同一验证码\/平台限制/);assert.match(text,/不猜接口或伪造链接/);
