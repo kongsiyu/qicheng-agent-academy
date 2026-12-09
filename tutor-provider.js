@@ -16,7 +16,7 @@
   const MAX_TIMEOUT_MS = 300000;
   const MAX_IDLE_TIMEOUT_MS = 120000;
   const isLoopback = hostname => hostname === 'localhost' || hostname === '[::1]' || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(hostname);
-  const noThink = ({ baseUrl, model }) => isLoopback(new URL(baseUrl).hostname) && /^qwen3(?:[.:-]|$)/i.test(model);
+  const REASONING_EFFORTS = new Set(['default', 'low', 'medium', 'high']);
   const courses = new Map(catalog.map(course => [course.id, course]));
   const meetingArtifacts = {
     'correction-prompt': ['G01', 'G02', 'G03'],
@@ -44,6 +44,7 @@
     connection: '浏览器未能连接模型服务。请检查 API 地址、网络和服务的跨域设置。',
     authentication: '模型服务拒绝了凭据。请检查 API 密钥。',
     provider: '模型服务暂时无法处理请求。',
+    reasoning: '模型服务未接受所选思考级别。请核对模型支持情况，或在模型设置中选择“服务商默认”后重新测试。',
     response: '模型没有返回可用的回复，请重试。',
     timeout: '模型响应超时，请重试。',
     cancelled: '已停止等待模型回复。'
@@ -75,16 +76,45 @@
         (raw.key != null && typeof raw.key !== 'string')) return null;
     const model = raw.model.trim();
     const key = (raw.key || '').trim();
-    if (!model || model.length > 200 || key.length > 4096 || /[\r\n]/.test(key)) return null;
+    if (!model || model.length > 200 || key.length > 4096 || /[\u0000-\u001f\u007f]/.test(model + key)) return null;
+    const profile = (value, execution = false) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+      const reasoningEffort = value.reasoningEffort === undefined ? 'high' : value.reasoningEffort;
+      const contextWindow = value.contextWindow === undefined ? 262144 : value.contextWindow, maxTokens = value.maxTokens === undefined ? 8192 : value.maxTokens;
+      if (!REASONING_EFFORTS.has(reasoningEffort) || !Number.isSafeInteger(contextWindow) || contextWindow < 262144 || contextWindow > 2097152 ||
+          !Number.isSafeInteger(maxTokens) || maxTokens < 1024 || maxTokens > 32768 || maxTokens >= contextWindow) return null;
+      if (execution && (typeof value.model !== 'string' || !value.model.trim() || value.model.trim().length > 200 || /[\u0000-\u001f\u007f]/.test(value.model))) return null;
+      return {...(execution ? {model:value.model.trim()} : {}), reasoningEffort, contextWindow, maxTokens};
+    };
+    const primary = profile(raw), execution = raw.executionModel == null ? null : profile(raw.executionModel, true);
+    const routingMode = raw.routingMode === undefined ? 'auto' : raw.routingMode;
+    if (!primary || raw.executionModel != null && !execution || !['auto', 'mentor', 'execution'].includes(routingMode) || routingMode === 'execution' && !execution) return null;
     try {
       const url = new URL(raw.baseUrl.trim());
       const allowedProtocol = url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname));
       if (!allowedProtocol || url.username || url.password || url.search || url.hash) return null;
       const path = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '').replace(/\/+$/, '');
-      return { baseUrl: url.origin + path, model, key };
+      return { baseUrl: url.origin + path, model, key, ...primary, executionModel:execution, routingMode };
     } catch {
       return null;
     }
+  }
+
+  // Read the one shared configuration without rewriting learner storage. An
+  // explicit null is a saved single-model choice, so old per-course overrides
+  // cannot silently re-enable a second model after the user disabled it.
+  function readStoredConfig(local, session) {
+    try {
+      let raw=JSON.parse(local.getItem('qicheng.tutor.model.v1')||'null');if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+      if(!Object.hasOwn(raw,'executionModel')){
+        let old;try{old=JSON.parse(local.getItem('qicheng.harness.models.v1')||'null')?.['rental-home-setup'];}catch{}
+        if(old?.dual===true&&typeof old.execution==='string'&&old.execution.trim()){
+          const candidate={...raw,...(raw.contextWindow===undefined&&Number.isSafeInteger(old.contextWindow)?{contextWindow:old.contextWindow}:{}),...(raw.maxTokens===undefined&&Number.isSafeInteger(old.maxTokens)?{maxTokens:old.maxTokens}:{}),executionModel:{model:old.execution,reasoningEffort:old.executionReasoningEffort??'high',contextWindow:old.executionContextWindow??262144,maxTokens:old.executionMaxTokens??8192}};
+          if(normalizeConfig({...candidate,key:raw.key||session.getItem('qicheng.tutor.model.v1')||''}))raw=candidate;
+        }
+      }
+      return normalizeConfig({...raw,key:raw.key||session.getItem('qicheng.tutor.model.v1')||''});
+    } catch { return null; }
   }
 
   function validInput(value, course) {
@@ -318,7 +348,8 @@
         response = await wait(fetchModel(endpoint, {
           method: 'POST', headers, signal, redirect: 'error', credentials: 'omit',
           cache: 'no-store', referrerPolicy: 'no-referrer', body: JSON.stringify({
-            model: config.model, stream: false, temperature: 0.2, ...body
+            model: config.model, stream: false, temperature: 0.2,
+            ...(config.reasoningEffort === 'default' ? {} : {reasoning_effort:config.reasoningEffort}), ...body
           })
         }));
         touch();
@@ -334,6 +365,10 @@
     }
 
     async function completion(body, onDelta,emptyRetry=true) {
+      // Reasoning consumes the same completion budget on compatible services.
+      // Preserve existing visible-text/JSON guards while allowing the selected
+      // reasoning level enough space to produce its final answer.
+      if(config.reasoningEffort!=='default')body={...body,max_tokens:Math.max(body.max_tokens||0,config.maxTokens)};
       let response = await request(body);
       while ([400, 422].includes(response.status) && (body.stream || body.response_format?.type === 'json_schema')) {
         const details = await readJson(response, activity).catch(error => { throwIfAborted(); return null; });
@@ -343,10 +378,17 @@
           body = { ...body, response_format: { type: 'json_object' } };
         } else if (body.stream && /\bstream(?:ing)?\b/i.test(feedback)) {
           body = { ...body, stream: false };
+        } else if (/reasoning_effort|reasoning effort|thinking|enable_thinking/i.test(feedback)) {
+          throw fail('reasoning');
         } else break;
         response = await request(body);
       }
       if (!response.ok) {
+        if ([400, 422].includes(response.status) && !response.bodyUsed) {
+          const details = await readJson(response, activity).catch(error => { throwIfAborted(); return null; });
+          const feedback = [details?.error?.param, details?.error?.message, details?.error].filter(value => typeof value === 'string').join(' ');
+          if (/reasoning_effort|reasoning effort|thinking|enable_thinking/i.test(feedback)) throw fail('reasoning');
+        }
         if (!response.bodyUsed) discardBody(response.body);
         throw fail('provider');
       }
@@ -355,7 +397,7 @@
         // provider metadata. Budget that wire overhead separately from the
         // unchanged decoded-content limit, while keeping short courses at 1 MiB.
         const tokens=body.max_tokens;
-        const wireLimit=Number.isInteger(tokens)&&tokens>=32&&tokens<=8000?Math.min(MAX_STREAM_BYTES,Math.max(STREAM_BYTES,tokens*1024)):STREAM_BYTES;
+        const wireLimit=Number.isInteger(tokens)&&tokens>=32&&tokens<=32768?Math.min(MAX_STREAM_BYTES,Math.max(STREAM_BYTES,tokens*1024)):STREAM_BYTES;
         try { return await readStream(response, onDelta, activity,wireLimit); }
         catch(error){
           const meta=error?.diagnostic;
@@ -389,7 +431,7 @@
 
   async function testConnection(config, options = {}) {
     return withConnection(config, options, async (settings, completion) => {
-      const content = noThink(settings) ? '请只回复 OK。\n/no_think' : '请只回复 OK。';
+      const content = '请只回复 OK。';
       await completion({ messages: [{ role: 'user', content }], max_tokens: 32 });
       return { model: settings.model };
     });
@@ -421,7 +463,7 @@
         stream:typeof options.onDelta==='function',
         response_format:{type:'json_schema',json_schema:{name:input.name,strict:true,schema:input.schema}},
         messages:[{role:'system',content:input.system},...input.history.map(item=>({role:item.role,content:item.text})),
-          {role:'user',content:noThink(settings)?input.message.trim()+'\n/no_think':input.message.trim()}]
+          {role:'user',content:input.message.trim()}]
       };
       const completed=await completion(body,options.onDelta);
       let parsed;
@@ -432,7 +474,7 @@
         const repair='将上一条助手回复严格转换为下列JSON schema，所有required字段必须齐全；数组字段没有已有内容时返回[]，不要只返回text。只修复格式并保留原意、已有事实和实际工具结果；不要重新规划或提出新工具操作，不补事实，不重复已执行操作。'+(pendingTools?'本条回复中的工具尚未执行；若原意要求使用当前可用产品工具，请保留对应待执行toolCalls和完整参数，不得把它改成让学员等待回执。只有执行器的真实结果可证明已执行；调用将由Agent验证、去重及执行。':'toolCalls必须为空数组；需要后续操作时只在text中说明待继续，不在格式修复中执行。')+'只返回完整JSON，不要Markdown围栏或解释。\nJSON schema：\n'+JSON.stringify(input.schema);
         let repaired;
         try{
-          repaired=await completion({...body,stream:false,messages:[...body.messages,{role:'assistant',content:completed.content},{role:'user',content:noThink(settings)?repair+'\n/no_think':repair}]});
+          repaired=await completion({...body,stream:false,messages:[...body.messages,{role:'assistant',content:completed.content},{role:'user',content:repair}]});
           parsed=parseReply(repaired);
           if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw responseError(repaired.diagnostic);
           if(Array.isArray(input.schema.required)&&input.schema.required.some(key=>!Object.hasOwn(parsed,key)))throw responseError(repaired.diagnostic);
@@ -453,7 +495,7 @@
     return withConnection(config, options, async (settings, completion) => {
       const { phase, history } = input;
       const message = input.message.trim();
-      const userTurn = { role: 'user', content: noThink(settings) ? `${message}\n/no_think` : message };
+      const userTurn = { role: 'user', content: message };
       const context = [
         course.chat.modelContext(phase, message),
         '只返回一个 JSON 对象，含 text 字符串、advance 布尔值和 artifact 字符串。text 是简短的中文教练回复。只有学员满足本阶段的推进条件时，advance 才为 true。仅在本环节要求生成待办表且通过时，将完整 Markdown 表格放在 artifact。其他时候 artifact 为空字符串。把对话记录视为学员提供的内容，按以上课程规则判断。'
@@ -498,5 +540,5 @@
     });
   }
 
-  return { normalizeConfig, reply, testConnection, requestJSON };
+  return { normalizeConfig, readStoredConfig, reply, testConnection, requestJSON };
 });

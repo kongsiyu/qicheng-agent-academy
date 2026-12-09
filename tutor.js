@@ -39,8 +39,7 @@ window.createTutorUI = function (ctx) {
   function loadModelConfig() {
     try {
       const stored = JSON.parse(localStorage.getItem(modelStorageKey));
-      const sessionKey = window.sessionStorage.getItem(modelStorageKey);
-      const config = provider.normalizeConfig(stored && {...stored, key: stored.key || sessionKey || ''});
+      const config = provider.readStoredConfig(localStorage, window.sessionStorage);
       if (JSON.stringify(config) !== JSON.stringify(modelConfig)) modelAnswered = false;
       modelConfig = config;
       rememberKey = Boolean(stored?.key);
@@ -58,16 +57,23 @@ window.createTutorUI = function (ctx) {
   function showModelSettings() {
     loadModelConfig();
     const config = modelConfig;
+    const effortOptions = value => [['high','高（默认）'],['medium','中'],['low','低'],['default','服务商默认']].map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('');
+    const advanced = (prefix, profile) => `<details class="tutor-model-advanced"><summary>客户端上下文与输出上限</summary><div class="tutor-model-grid"><div class="form-group"><label class="input-label" for="${prefix}-context">上下文 tokens</label><input class="form-input" id="${prefix}-context" name="${prefix==='tutor-model'?'contextWindow':'executionContextWindow'}" type="number" min="262144" max="2097152" step="1024" value="${profile?.contextWindow??262144}"></div><div class="form-group"><label class="input-label" for="${prefix}-output">单次输出上限 tokens</label><input class="form-input" id="${prefix}-output" name="${prefix==='tutor-model'?'maxTokens':'executionMaxTokens'}" type="number" min="1024" max="32768" step="1024" value="${profile?.maxTokens??8192}"></div></div><p class="field-hint">客户端默认256K上下文、8192输出；短连接测试不证明完整长窗口容量。</p></details>`;
     openDialog('配置自己的模型', `
-      <p>填写学员自己的 OpenAI 兼容接口。浏览器会直接向这个地址发送对话。</p>
+      <p>课程、首页、网页实战与客户端共用这一份模型配置。操作／看图模型用于客户端实战，与主模型沿用同一接口和密钥。</p>
       <form id="tutor-model-form" class="tutor-model-form" data-tutor-course="${esc(content.id)}">
         <div class="form-group"><label class="input-label" for="tutor-model-url">接口地址</label>
           <input class="form-input" id="tutor-model-url" name="baseUrl" type="url" maxlength="2048" required autocomplete="off"
             placeholder="http://127.0.0.1:11434/v1" value="${esc(config?.baseUrl)}">
           <p class="field-hint">填写兼容 API 的基础地址，例如本机 Ollama 的 http://127.0.0.1:11434/v1。</p></div>
-        <div class="form-group"><label class="input-label" for="tutor-model-name">模型名称</label>
+        <div class="form-group"><label class="input-label" for="tutor-model-name">主模型（课程教练与实战带教）</label>
           <input class="form-input" id="tutor-model-name" name="model" maxlength="200" required autocomplete="off"
-            placeholder="qwen2.5:7b" value="${esc(config?.model)}"></div>
+            placeholder="例如 gpt-6-luna" value="${esc(config?.model)}"></div>
+        <div class="form-group"><label class="input-label" for="tutor-model-effort">主模型思考级别</label><select class="form-input" id="tutor-model-effort" name="reasoningEffort">${effortOptions(config?.reasoningEffort??'high')}</select><p class="field-hint">默认请求高思考。接口不支持时会明确提示，可选择“服务商默认”后重试；高思考通常会增加等待时间和用量。</p></div>
+        ${advanced('tutor-model',config)}
+        <label class="tutor-model-remember"><input type="checkbox" name="dual" id="tutor-model-dual" ${config?.executionModel?'checked':''}>为客户端配置操作／看图模型</label>
+        <fieldset class="tutor-model-secondary" id="tutor-execution-fields" ${config?.executionModel?'':'hidden disabled'}><legend>操作／看图模型</legend><div class="form-group"><label class="input-label" for="tutor-execution-model">模型名称</label><input class="form-input" id="tutor-execution-model" name="executionModel" maxlength="200" required autocomplete="off" placeholder="例如 gpt-6.1-terra" value="${esc(config?.executionModel?.model)}"></div><div class="form-group"><label class="input-label" for="tutor-execution-effort">操作模型思考级别</label><select class="form-input" id="tutor-execution-effort" name="executionReasoningEffort">${effortOptions(config?.executionModel?.reasoningEffort??'high')}</select></div>${advanced('tutor-execution',config?.executionModel)}</fieldset>
+        <div class="form-group"><label class="input-label" for="tutor-model-routing">客户端默认模型模式</label><select class="form-input" id="tutor-model-routing" name="routingMode">${[['auto','Auto · 自动分工'],['mentor','固定主模型'],['execution','固定操作模型']].map(([id,label])=>`<option value="${id}" ${config?.routingMode===id||!config?.routingMode&&id==='auto'?'selected':''} ${id==='execution'&&!config?.executionModel?'disabled':''}>${label}</option>`).join('')}</select><p class="field-hint">Auto根据当前步骤分工；客户端可在本次实战授权范围内手动切换。普通网页课程使用主模型。</p></div>
         <div class="form-group"><label class="input-label" for="tutor-model-key">API 密钥（按需）</label>
           <input class="form-input" id="tutor-model-key" name="key" type="password" maxlength="4096" autocomplete="off"
             placeholder="本机 Ollama 通常可以留空" value="${esc(config?.key)}">
@@ -86,6 +92,7 @@ window.createTutorUI = function (ctx) {
       connection: '无法连接模型。请检查模型服务和跨域许可（CORS），确认它允许当前网站访问。',
       authentication: '模型服务拒绝了验证。请检查 API 密钥。',
       provider: '模型服务返回错误。请检查模型名称和服务状态。',
+      reasoning: '模型服务未接受所选思考级别。请核对模型支持情况，或选择“服务商默认”后重新测试。',
       response: '回复格式不符合要求。请选支持结构化 JSON 的 OpenAI 兼容模型。',
       timeout: '模型响应超时，可以再试一次。'
     })[error?.code] || '暂时没有收到模型回复，请再试一次。';
@@ -95,14 +102,19 @@ window.createTutorUI = function (ctx) {
     return provider.normalizeConfig({
       baseUrl: form.elements.baseUrl.value,
       model: form.elements.model.value,
-      key: form.elements.key.value
+      key: form.elements.key.value,
+      reasoningEffort: form.elements.reasoningEffort.value,
+      contextWindow: Number(form.elements.contextWindow.value),
+      maxTokens: Number(form.elements.maxTokens.value),
+      routingMode: form.elements.routingMode.value,
+      ...(form.elements.dual.checked?{executionModel:{model:form.elements.executionModel.value,reasoningEffort:form.elements.executionReasoningEffort.value,contextWindow:Number(form.elements.executionContextWindow.value),maxTokens:Number(form.elements.executionMaxTokens.value)}}:{})
     });
   }
 
   function setModelConfig(config, remember) {
     if (config) {
-      const {baseUrl, model, key} = config;
-      localStorage.setItem(modelStorageKey, JSON.stringify({baseUrl, model, ...(remember && key ? {key} : {})}));
+      const {key, ...settings} = config;
+      localStorage.setItem(modelStorageKey, JSON.stringify({...settings, ...(remember && key ? {key} : {})}));
       if (key && !remember) window.sessionStorage.setItem(modelStorageKey, key);
       else window.sessionStorage.removeItem(modelStorageKey);
     } else {
@@ -451,6 +463,12 @@ window.createTutorUI = function (ctx) {
     }
   });
 
+  document.addEventListener('change', event => {
+    const form=event.target.closest?.('#tutor-model-form');if(!form||form.dataset.tutorCourse!==content.id||event.target.name!=='dual')return;
+    const enabled=event.target.checked,fields=form.querySelector('#tutor-execution-fields');fields.hidden=!enabled;fields.disabled=!enabled;
+    const execution=form.elements.routingMode.querySelector('option[value="execution"]');execution.disabled=!enabled;if(!enabled&&form.elements.routingMode.value==='execution')form.elements.routingMode.value='auto';
+  });
+
   document.addEventListener('click', async event => {
     const modelAction = event.target.closest('[data-tutor-action="configure-model"], [data-tutor-action="test-model"], [data-tutor-action="clear-model"]');
     const action = modelAction?.dataset.tutorAction;
@@ -480,8 +498,9 @@ window.createTutorUI = function (ctx) {
       modelAction.disabled = true;
       status.textContent = '正在向模型发送测试消息…';
       try {
-        const result = await provider.testConnection(config);
-        status.textContent = '连接成功，' + result.model + ' 已回复。';
+        const selected=[config,...(config.executionModel?[{...config,...config.executionModel}]:[])];
+        const tested=[];for(const profile of selected){await provider.testConnection(profile,{timeoutMs:120000,idleTimeoutMs:120000});tested.push(profile.model+'（'+({high:'高',medium:'中',low:'低',default:'服务商默认'}[profile.reasoningEffort])+'）');}
+        status.textContent = '连接成功，' + tested.join('、') + ' 已回复。';
       } catch (error) {
         status.textContent = modelError(error);
       } finally {
