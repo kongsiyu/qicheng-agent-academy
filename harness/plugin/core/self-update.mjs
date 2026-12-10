@@ -6,12 +6,13 @@ import {createHash,randomUUID} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 
 export const UPDATE_SOURCE='https://learn.weavcloud.com/downloads/';
-const MAX_BYTES=100*1024*1024,STATES=new Set(['idle','checking','current','available','downloading','installing','restart_required','completed','failed','busy']);
+const MAX_BYTES=100*1024*1024,STATES=new Set(['idle','checking','current','available','downloading','installing','restart_required','restarting','completed','failed','busy']);
 const version=value=>typeof value==='string'&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(value);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const newer=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i];return false;};
-const jobStates=new Set(['downloading','installing','restart_required']);
+const jobStates=new Set(['downloading','installing','restart_required','restarting']);
 const messages={idle:'点击检查更新。',checking:'正在检查学院插件更新。',current:'当前插件已是最新发布版本。',available:'可直接更新；客户端会下载、校验并安装，无需手动解压。',downloading:'客户端正在下载并校验更新包。',installing:'正在由官方Harness安装更新。',restart_required:'更新已安装，官方Harness要求重启。请退出并重新打开客户端，再回本页连接。',completed:'客户端重启后已确认新版生效，可以重新连接课程。',failed:'更新未完成，原学习资料保留。可重新检查，或使用离线安装包恢复。',busy:'客户端仍有任务或归档在执行，请等结束后再更新。'};
+messages.restarting='正在正常退出并重新打开Harness，请稍候；原会话和文件保留。';
 
 async function readBounded(response,limit){
   if(!response.ok||Number(response.headers.get('content-length'))>limit)throw Error('release_response');
@@ -45,11 +46,11 @@ export function unpackUpdate(bytes,release){
 }
 
 export class AcademySelfUpdate {
-  #directory;#installed;#runtime;#fetch;#source;#install;#busy;#lock;#value={state:'idle'};#release=null;#checking;#job;#closed=false;#revision=0;#saving=0;
-  constructor({directory,installedVersion,runtime,install,isBusy=()=>false,setLocked=()=>{},fetchImpl=fetch,source=UPDATE_SOURCE}){
+  #directory;#installed;#runtime;#fetch;#source;#install;#busy;#lock;#value={state:'idle'};#release=null;#checking;#job;#closed=false;#revision=0;#saving=0;#restarter;#restarting=false;#restartError='';
+  constructor({directory,installedVersion,runtime,install,isBusy=()=>false,setLocked=()=>{},fetchImpl=fetch,source=UPDATE_SOURCE,restarter}){
     if(!version(installedVersion)||typeof install!=='function')throw Error('updater_config');
     const url=new URL(source);if(url.href!==UPDATE_SOURCE&&!(url.protocol==='http:'&&url.hostname==='127.0.0.1'&&url.pathname==='/downloads/'&&!url.search&&!url.hash))throw Error('updater_source');
-    this.#directory=path.resolve(directory);this.#installed=installedVersion;this.#runtime=runtime;this.#fetch=fetchImpl;this.#source=url;this.#install=install;this.#busy=isBusy;this.#lock=setLocked;
+    this.#directory=path.resolve(directory);this.#installed=installedVersion;this.#runtime=runtime;this.#fetch=fetchImpl;this.#source=url;this.#install=install;this.#busy=isBusy;this.#lock=setLocked;this.#restarter=restarter;
   }
   async initialize(){
     await fs.mkdir(this.#directory,{recursive:true,mode:0o700});if((await fs.lstat(this.#directory)).isSymbolicLink())throw Error('updater_directory');
@@ -67,7 +68,9 @@ export class AcademySelfUpdate {
   bootstrap(){return this.status();}
   whenIdle(){return this.#job||Promise.resolve();}
   blocksCourseRequests(){return jobStates.has(this.#value.state);}
-  async status(){await this.#read();return {installedVersion:this.#installed,harnessVersion:this.#runtime,state:this.#value.state,targetVersion:this.#value.targetVersion||null,releaseId:this.#value.releaseId||null,message:messages[this.#value.state],busy:this.#busy(),requestId:this.#value.requestId||null};}
+  async status(){await this.#read();if(this.#value.state==='restarting'&&!this.#restarting){try{const file=path.join(this.#directory,'restart-error.json'),stat=await fs.lstat(file);if(stat.isFile()&&!stat.isSymbolicLink()&&stat.size<=8192){const failure=JSON.parse(await fs.readFile(file,'utf8'));if(failure.requestId===this.#value.restartRequestId){this.#value={...this.#value,state:'restart_required'};this.#restartError='未能自动重启，请手动退出并重新打开Harness。';await this.#save();}}}catch{}}
+    const capability=this.#restarter?.capability()||{restartAvailable:false,restartMessage:'这版客户端尚未提供自动重启，请退出并重新打开Harness。'};
+    return {installedVersion:this.#installed,harnessVersion:this.#runtime,state:this.#value.state,targetVersion:this.#value.targetVersion||null,releaseId:this.#value.releaseId||null,message:this.#value.state==='restart_required'&&capability.restartAvailable?'更新已安装，确认后可自动重启完成更新。':messages[this.#value.state],busy:this.#busy(),requestId:this.#value.requestId||null,restartAvailable:capability.restartAvailable===true,restartMessage:this.#restartError||capability.restartMessage||''};}
   async #get(file,limit){const url=new URL(file,this.#source);url.searchParams.set('update-check',Date.now().toString(36));const response=await this.#fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(limit>16384?120000:15000)});if(response.url&&new URL(response.url).origin!==this.#source.origin)throw Error('release_redirect');return readBounded(response,limit);}
   async check(){
     if(this.#checking)return this.#checking;if(this.#job||jobStates.has(this.#value.state))return this.status();
@@ -97,6 +100,20 @@ export class AcademySelfUpdate {
       // reloaded. A new PID confirms the complete Host restart on initialize.
       this.#value={...this.#value,state:result.application==='applied'?'completed':'restart_required'};await this.#save();if(this.#value.state==='completed')this.#lock(false);
     }catch{this.#value={...this.#value,state:'failed'};await this.#save().catch(()=>{});this.#lock(false);}
+  }
+  async restart({requestId}){
+    await this.whenIdle();await this.#read();
+    if(this.#restarting||this.#value.state==='restarting')return this.status();
+    const capability=this.#restarter?.capability();
+    if(this.#value.state!=='restart_required'||!version(this.#value.targetVersion)||!capability?.restartAvailable)return this.status();
+    if(this.#busy())return {...await this.status(),busy:true,message:messages.busy};
+    this.#restarting=true;this.#restartError='';const previous={...this.#value};
+    try{this.#value={...previous,state:'restarting',restartRequestId:requestId};await this.#save();
+      // The response and UI acknowledgement precede any attempt to close the
+      // app. The detached helper then waits for a normal application exit.
+      setImmediate(async()=>{try{if(this.#busy())throw Error('restart_busy');await this.#restarter.restart({requestId,targetVersion:previous.targetVersion});}catch{this.#value={...previous,state:'restart_required'};this.#restartError='未能自动重启，请稍后重试或手动退出并重新打开Harness。';await this.#save().catch(()=>{});}finally{this.#restarting=false;}});
+      return this.status();
+    }catch{this.#value=previous;this.#restarting=false;this.#restartError='暂时无法准备重启，已有文件保留。';return this.status();}
   }
   close(){this.#closed=true;/* Do not await self-reloading installation here. */}
 }

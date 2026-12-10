@@ -86,3 +86,12 @@ test('update routes require a local update service and local-bridge passes the s
   bridge=await startLocalBridge({stateRoot:root,port:0,origins:[origin],cryptoAPI:Crypto,getCourse:Courses.getCourse,listCourses:Courses.listCourses,createServer:Server.createServer,pluginVersion:'0.5.0',updateService:service()});
   const response=await fetch(bridge.baseURL+prefix+'/bootstrap',{headers:{Origin:origin}});assert.equal(response.status,200);assert.equal((await response.json()).updaterVersion,1);
 });
+
+test('restart is separately authenticated and accepts only a fresh operation identifier, never commands or paths',async t=>{
+ const calls=[],updater={...service(),restart:async body=>{calls.push(body);return {state:'restarting'};}},f=await fixture(t,{updateService:updater}),boot=await f.bootstrap(),requestId=randomUUID();
+ assert.equal((await f.request(prefix+'/restart',{method:'POST',body:{requestId}})).status,401);
+ const course=(await f.request('/academy/v1/bootstrap')).data;assert.equal((await f.request(prefix+'/restart',{method:'POST',body:{requestId},courseToken:course.bridgeToken})).status,401);
+ for(const body of [{requestId,command:'quit'},{requestId,appPath:'/arbitrary'},{requestId:'invalid'}])assert.equal((await f.request(prefix+'/restart',{method:'POST',body,token:boot.updateToken})).status,400);
+ const restarted=await f.request(prefix+'/restart',{method:'POST',body:{requestId},token:boot.updateToken});assert.equal(restarted.status,200);assert.equal(restarted.data.state,'restarting');assert.deepEqual(calls,[{requestId}]);
+ assert.equal((await f.request(prefix+'/restart',{token:boot.updateToken})).status,405);
+});

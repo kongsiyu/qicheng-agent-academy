@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({id:'@qicheng/dsh-academy',factory:require=>{
   const React=require('react'),exports={};
   exports.name='qicheng-academy';exports.inject=['slots','locale','uiWorkspace'];
   exports.apply=function(ctx){
-    const h=React.createElement,listeners=new Set(),seen=new Set();let state={mode:'local',connected:false,paired:false,error:'',device:{},runs:[]},closed=false;
+    const h=React.createElement,listeners=new Set(),seen=new Set();let state={mode:'local',connected:false,paired:false,error:'',device:{},runs:[]},closed=false,updateInFlight=false;
     const route=new URL('api/qicheng-academy',document.baseURI).href;
     const getSnapshot=()=>state,subscribe=listener=>{listeners.add(listener);return()=>listeners.delete(listener);};
     const publish=value=>{state=value;for(const listener of listeners)listener();};
@@ -20,12 +20,44 @@ window.__ModuleLoader__.load({id:'@qicheng/dsh-academy',factory:require=>{
       return h('p',{'data-academy-model-summary':run.sessionId},'本项实战：'+run.selectedModel+(effort?' · 思考'+effortLabel(effort):'')+'。在会话输入框的模型菜单中选择模型和思考级别。');
     }
     function AcademySettings(){
-      const current=React.useSyncExternalStore(subscribe,getSnapshot),[code,setCode]=React.useState(''),[address,setAddress]=React.useState(current.baseURL||'http://127.0.0.1:8830'),[busy,setBusy]=React.useState(false),[message,setMessage]=React.useState('');
+      const current=React.useSyncExternalStore(subscribe,getSnapshot),[code,setCode]=React.useState(''),[address,setAddress]=React.useState(current.baseURL||'http://127.0.0.1:8830'),[busy,setBusy]=React.useState(false),[message,setMessage]=React.useState(''),[updatePending,setUpdatePending]=React.useState(''),[updateMessage,setUpdateMessage]=React.useState('');
       async function pair(event){event.preventDefault();setBusy(true);setMessage('');try{const response=await fetch(route,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'pair',code,name:'我的学院客户端',baseURL:address})});const result=await response.json();if(!response.ok)throw Error(result.error||'未能提交配对。');setCode('');publish(result);setMessage('回Web核对下方设备指纹并确认配对，然后点“开始实战”。');}catch(error){setMessage(error.message);}finally{setBusy(false);}}
+      const updating=current.update,updateWorking=value=>['checking','downloading','installing','restarting'].includes(value?.state),validRelease=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+      async function changeUpdate(action){
+        const latest=getSnapshot().update;if(updateInFlight||!latest||updateWorking(latest))return;
+        if(action==='apply-update'&&(latest.state!=='available'||latest.busy||!validRelease(latest.releaseId)))return;
+        if(action==='restart'&&(latest.state!=='restart_required'||latest.busy||latest.restartAvailable!==true))return;
+        updateInFlight=true;
+        if(action==='restart'){
+          if(typeof window.confirm!=='function'){updateInFlight=false;setUpdateMessage('当前客户端无法显示重启确认，请完全退出 Harness 后重新打开。');return;}
+          if(!window.confirm('现在重启 DeepSeek Harness 以完成学院插件更新？请先保存其他工作。')){updateInFlight=false;return;}
+        }
+        setUpdatePending(action);setUpdateMessage('');
+        try{
+          const body={action};if(action==='apply-update'||action==='restart')body.requestId=crypto.randomUUID();if(action==='apply-update')body.releaseId=latest.releaseId;
+          const response=await fetch(route,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),result=await response.json();
+          if(!response.ok)throw Error(typeof result.error==='string'?result.error:result.error?.message||'本次更新操作未完成，请稍后重试。');
+          if(!closed)publish(result);
+        }catch(error){if(!closed)setUpdateMessage(String(error?.message||'暂时无法完成更新操作，请稍后重试。').slice(0,500));}
+        finally{updateInFlight=false;if(!closed)setUpdatePending('');}
+      }
+      const updateDisabled=!!updatePending||updateWorking(updating),restartState=['restart_required','restarting'].includes(updating?.state);
+      const updateSection=h('section',{'data-academy-update':true,style:{margin:'24px 0',padding:'16px',border:'1px solid var(--border-color, #ccc)',borderRadius:'8px'}},
+        h('h3',null,'学院插件更新'),h('p',null,'直接在客户端检查和安装，无需先连接网页或开始课程。'),
+        updating?h('p',{'data-academy-update-version':true},'当前版本：'+(updating.installedVersion||current.pluginVersion||'正在读取')+(updating.targetVersion?'；最新发布：'+updating.targetVersion:'')):null,
+        h('p',{role:'status','data-academy-update-status':true},updating?.message||'更新状态尚未就绪，可以稍后重试或使用离线安装包。'),
+        updating?h('div',{style:{display:'flex',gap:'8px',flexWrap:'wrap'}},
+          h('button',{type:'button','data-academy-update-action':'check-update',disabled:updateDisabled,onClick:()=>changeUpdate('check-update')},updatePending==='check-update'||updating.state==='checking'?'正在检查…':'检查更新'),
+          updating.state==='available'?h('button',{type:'button','data-academy-update-action':'apply-update',disabled:updateDisabled||!!updating.busy||!validRelease(updating.releaseId),onClick:()=>changeUpdate('apply-update')},updatePending==='apply-update'?'正在准备更新…':'立即更新'):null,
+          restartState?h('button',{type:'button','data-academy-update-action':'restart',disabled:updateDisabled||!!updating.busy||updating.restartAvailable!==true,onClick:()=>changeUpdate('restart')},updatePending==='restart'||updating.state==='restarting'?'正在重启…':'重启完成更新'):null):null,
+        updating?.busy?h('p',null,'客户端仍有任务或归档在执行，请等结束后再安装或重启。'):null,
+        restartState?h('p',{'data-academy-restart-help':true},updating.restartMessage||(updating.restartAvailable===true?'重启前会请你确认。':'当前客户端无法从这里重启，请完全退出 Harness 后重新打开，完成更新。')):null,
+        updateMessage?h('p',{role:'alert','data-academy-update-error':true},updateMessage):null,
+        h('p',null,h('a',{href:'https://learn.weavcloud.com/downloads/#update',target:'_blank',rel:'noopener noreferrer'},'离线安装与恢复'),'。手动安装时请完全退出 Harness，安装后重新打开。'));
       return h('section',{style:{maxWidth:'680px',padding:'24px'},'data-academy-settings':true},
         h('h2',null,'启程学院'),h('p',null,current.mode==='local'?'学院直接连接这台电脑。在Web点击连接并开始或续做，无需填写服务器地址、配对码或指纹。':'这是兼容旧试点的远程连接模式。'),h('p',null,'模型仅授权本次实战，不保存到Harness普通模型设置。模型价格未知，按服务商账单结算；Token用量不表示免费。'),
         h('p',{'data-academy-version':true},'学院插件版本：'+(current.pluginVersion||'正在读取')+'；适配 Harness：'+(current.harnessVersion||'正在读取')),
-        h('p',null,h('a',{href:'https://learn.weavcloud.com/downloads/#update',target:'_blank',rel:'noopener noreferrer'},'检查并下载插件更新'),'。更新前请完全退出 Harness，安装后重新打开；网页连接成功后可核对插件版本。'),
+        updateSection,
         current.mode==='remote'?h('form',{onSubmit:pair},h('label',null,'学院服务地址',h('input',{value:address,onChange:e=>setAddress(e.target.value),type:'url',required:true,disabled:busy,style:{display:'block',width:'100%',margin:'8px 0 16px',padding:'10px'}})),
           h('label',null,'Web配对码',h('input',{value:code,onChange:e=>setCode(e.target.value),autoComplete:'off',maxLength:100,required:true,disabled:busy,style:{display:'block',width:'100%',margin:'8px 0 16px',padding:'10px'}})),h('button',{type:'submit',disabled:busy||!code.trim()},busy?'正在连接…':'连接这台客户端')):null,
         h('p',{role:'status'},message||current.error||''),current.mode==='remote'&&current.device?.fingerprint?h('details',null,h('summary',null,'核对设备指纹'),h('code',{style:{overflowWrap:'anywhere'}},current.device.fingerprint)):null,
