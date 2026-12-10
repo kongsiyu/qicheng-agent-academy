@@ -1,9 +1,10 @@
 /* Recalculate a planning model from bounded workspace files. This tool does not
  * verify external facts, commercial demand, registration eligibility or success. */
 import fs from 'node:fs/promises';
-import {checkedPath,sha256} from './safe-files.mjs';
+import {checkedPath,sha256,collectArtifacts} from './safe-files.mjs';
+import {inspectStartupDiscovery,STARTUP_DISCOVERY_PATH} from './startup-discovery.mjs';
 
-export const STARTUP_INPUT_PATHS=Object.freeze(['outputs/venture-plan.json','evidence/sources.json','evidence/assumptions.json','evidence/financials.json','evidence/validation.json']);
+export const STARTUP_INPUT_PATHS=Object.freeze(['outputs/venture-plan.json','evidence/sources.json','evidence/assumptions.json','evidence/financials.json','evidence/validation.json',STARTUP_DISCOVERY_PATH]);
 export const STARTUP_REVIEW_PATH='evidence/startup-review.json';
 const MAX_BYTES=512*1024,MAX_RECORDS=128,MAX_FINDINGS=80,CLOCK_SKEW_MS=5*60*1000;
 const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -23,7 +24,12 @@ export function calculateStartupScenario(value){
   return {missing,contributionPerUnit:round(contribution),monthlyRevenue:valid('unitPrice')&&valid('monthlyUnits')?round(value.unitPrice*value.monthlyUnits):null,monthlyOperatingSurplus:contribution!==null&&valid('monthlyUnits')&&valid('fixedMonthly')?round(contribution*value.monthlyUnits-value.fixedMonthly):null,breakEvenUnits:contribution!==null&&contribution>0&&valid('fixedMonthly')?Math.ceil(value.fixedMonthly/contribution):null,startupAndBufferCash:['startupCash','workingCapitalCny','cashReserveMonths','fixedMonthly'].every(valid)?round(value.startupCash+value.workingCapitalCny+value.cashReserveMonths*value.fixedMonthly):null};
 }
 
-export function reviewStartupDocuments(documents,{now=Date.now()}={}){
+export function reviewStartupDocuments(documents,{now=Date.now(),trialFiles=[]}={}){
+  const evidence=inspectStartupDiscovery({discovery:documents?.[STARTUP_DISCOVERY_PATH],sources:documents?.['evidence/sources.json'],plan:documents?.['outputs/venture-plan.json'],financials:documents?.['evidence/financials.json'],trialFiles,now});
+  if(evidence.early){
+    const rows=documents?.['evidence/financials.json']?.scenarios,computedScenarios=(Array.isArray(rows)?rows:[]).slice(0,8).filter(object).map(row=>({id:typeof row.id==='string'?row.id.slice(0,80):'unknown',...calculateStartupScenario(row)}));
+    return {schemaVersion:1,phase:evidence.phase,status:evidence.hasErrors?'needs_revision':'research_in_progress',calculationStatus:computedScenarios.length?computedScenarios.some(row=>row.missing.length)?'incomplete':'calculated_with_assumptions':'not_requested_for_this_phase',decisionEvidence:evidence.decisionEvidence,computedScenarios,findings:evidence.findings,nextAction:evidence.nextAction,limitations:['当前是探索/研究的阶段记录；没有要求先选定方向、填写全财务或准备注册资料。已有试算可供比较，不能据此宣布方向可行。','来源数量、文件齐全和模型自评不能证明选择合理；导师须讲清对本人适合与不适合的原因并实际补证。',evidence.decisionEvidence.limits]};
+  }
   const findings=[],computedScenarios=[],seenFindings=new Set();let hasErrors=false;
   const add=(severity,code,message)=>{
     if(severity==='error')hasErrors=true;if(seenFindings.has(code))return;seenFindings.add(code);
@@ -128,8 +134,10 @@ export function reviewStartupDocuments(documents,{now=Date.now()}={}){
       if(!object(action)||!text(action.action)||!text(action.owner)||!validDependencies||!number(action.budgetCny)||!text(action.doneWhen)||!text(action.stopWhen))add('error','action:'+i,'行动 '+(i+1)+' 缺少责任人、依赖、预算、完成或停止条件。');
     }
   }
-  const status=hasErrors?'needs_revision':'reviewed_with_limits';findings.sort((a,b)=>(a.severity==='error'?0:1)-(b.severity==='error'?0:1));
-  return {schemaVersion:1,status,computedScenarios,findings,nextAction:plan?.decision==='stop'?'已决定停止时，仅修正会影响停止判断的事实、引用和算术问题；未展开的注册准备保留范围，不为填满模板继续推进。':status==='needs_revision'?'导师先解释最影响当前决定的一处缺口，直接修正能处理的部分，再复核同一版本；需要本人决定时给选项和建议。':'导师继续核对来源是否支持结论、计划与测算是否一致、阅读与执行是否清楚；把未做的验证和首个动作交给学员判断。',limitations:['仅复核文件结构、引用关系与算术，不证明外部事实真实、样本代表性、需求成立、供应商可靠或注册可受理。','每单税费为规划预留，不是正式税额；月经营结余包含所填人工预留，不等于税后净利润。','启动与缓冲现金=startupCash+workingCapitalCny+cashReserveMonths×fixedMonthly；不包含未填占款或收付款时间差，仍需按周核现金收付。','存在明确假设或未执行实验时，保持条件方案；reviewed_with_limits不等于创业成功、课程完成或本人验收。']};
+  for(const finding of evidence.findings)add(finding.severity,finding.code,finding.message);
+  const status=hasErrors?'needs_revision':evidence.decisionEvidence.status==='needs_research'?'needs_research':'materials_recorded';findings.sort((a,b)=>(a.severity==='error'?0:1)-(b.severity==='error'?0:1));
+  const calculationStatus=computedScenarios.some(row=>row.missing.length)?'incomplete':computedScenarios.length?evidence.decisionEvidence.assumedFinancialInputs.length?'calculated_with_assumptions':'calculated':'not_run';
+  return {schemaVersion:1,phase:evidence.phase,status,calculationStatus,decisionEvidence:evidence.decisionEvidence,computedScenarios,findings,nextAction:plan?.decision==='stop'?'已决定停止时，仅修正会影响停止判断的事实、引用和算术问题；未展开的注册准备保留范围，不为填满模板继续推进。':hasErrors?'导师先解释最影响当前决定的一处缺口，直接修正能处理的部分，再复核同一版本；需要本人决定时给选项和建议。':evidence.nextAction,limitations:['仅复核文件结构、引用关系与算术，不证明外部事实真实、样本代表性、需求成立、供应商可靠或注册可受理。','每单税费为规划预留，不是正式税额；月经营结余包含所填人工预留，不等于税后净利润。','启动与缓冲现金=startupCash+workingCapitalCny+cashReserveMonths×fixedMonthly；不包含未填占款或收付款时间差，仍需按周核现金收付。','算式正确与足够支持商业判断分别记录。calculated_with_assumptions不能当作方向可行，materials_recorded也不等于创业成功、课程完成或本人验收。',evidence.decisionEvidence.limits]};
 }
 
 async function readInput(root,path){
@@ -151,9 +159,22 @@ export async function reviewStartupWorkspace(root,{signal,secrets=[],assertAutho
     reviewedFiles.push({path,sha256:sha256(bytes)});
     try{documents[path]=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{documents[path]=null;}
   }
-  const report={...reviewStartupDocuments(documents),reviewedFiles};
+  const trialFiles=[],trialPaths=new Set();
+  for(const candidate of (Array.isArray(documents[STARTUP_DISCOVERY_PATH]?.candidates)?documents[STARTUP_DISCOVERY_PATH].candidates:[]).slice(0,64)){
+    const trial=candidate?.deliveryTrial;if(trial?.status!=='executed'||typeof trial.path!=='string'||trialPaths.has(trial.path)||trialPaths.size>=8)continue;trialPaths.add(trial.path);
+    try{
+      signal?.throwIfAborted();assertAuthorized();
+      const [file]=await collectArtifacts(root,[trial.path],{allowedRoots:['project','outputs'],maxFiles:1,maxFileBytes:8*1024*1024,maxTotalBytes:8*1024*1024,blockedSegments:['.git','node_modules','.env','credentials','browser-state','auth-state'],textExtensions:['.html','.css','.js','.json','.md','.txt','.csv','.svg'],imageExtensions:['.png','.jpg','.jpeg','.webp']},secrets);
+      trialFiles.push({path:file.path,sha256:file.sha256});
+    }catch(error){signal?.throwIfAborted();assertAuthorized();/* Missing/unreadable trial remains an explicit evidence gap. */}
+  }
+  const report={...reviewStartupDocuments(documents,{trialFiles}),reviewedFiles,trialFiles};
   for(const file of reviewedFiles){signal?.throwIfAborted();assertAuthorized();if(sha256(await readInput(root,file.path))!==file.sha256)throw Error('资料在复核期间变化，请对同一版本重新检查。');}
   for(const file of missingFiles){signal?.throwIfAborted();assertAuthorized();try{await readInput(root,file);}catch(error){if(error.code==='ENOENT')continue;throw error;}throw Error('资料在复核期间变化，请对同一版本重新检查。');}
+  for(const file of trialFiles){
+    signal?.throwIfAborted();assertAuthorized();const target=await checkedPath(root,file.path),handle=await fs.open(target,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+    try{const stat=await handle.stat();if(!stat.isFile()||stat.size>8*1024*1024||sha256(await handle.readFile())!==file.sha256)throw Error('交付样例在复核期间变化，请对当前版本重新检查。');}finally{await handle.close();}
+  }
   const target=await checkedPath(root,STARTUP_REVIEW_PATH,{parents:true});signal?.throwIfAborted();assertAuthorized();
   const handle=await fs.open(target,fs.constants.O_WRONLY|fs.constants.O_CREAT|fs.constants.O_TRUNC|fs.constants.O_NOFOLLOW,0o600);try{await handle.writeFile(JSON.stringify(report,null,2)+'\n');}finally{await handle.close();}
   return report;
