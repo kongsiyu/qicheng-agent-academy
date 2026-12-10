@@ -41,7 +41,7 @@ test('official startup Host revises unknown costs, runs real review/browser tool
   };
   const page=http.createServer(async(req,res)=>{if(req.url!=='/index.html'){res.statusCode=404;res.end();return;}try{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await fs.readFile(path.join(workspace(),'project/index.html')));}catch{res.statusCode=404;res.end('not ready');}}),pageURL=await listen(page);
   const nav=()=>({name:'mcp__playwright-mcp__browser_navigate',args:{url:pageURL+'/index.html'}}),evaluate=()=>({name:'mcp__playwright-mcp__browser_evaluate',args:{function:"() => {document.querySelector('#detail').click();return {title:document.querySelector('h1').textContent,contribution:document.querySelector('#contribution').textContent,detail:document.querySelector('#detail').textContent,width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth}}"}});
-  const sync=()=>({name:'academy_sync',args:{paths:[...course.expectedOutputs]}});
+  const sync=()=>({name:'academy_sync',args:{paths:course.expectedOutputs.filter(p=>!['outputs/founder-profile.md','outputs/direction-map.md','outputs/opportunity-research.md','evidence/startup-discovery.json'].includes(p))}});
   const model=http.createServer(async(req,res)=>{try{
     const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks));assert.equal(req.headers.authorization,'Bearer EXPLICIT_STARTUP_FIXTURE_KEY');requests.push(body);assert.equal(body.model,'gpt-6-luna');
     const system=body.messages.filter(m=>['system','developer'].includes(m.role)).map(m=>JSON.stringify(m.content)).join('\n');assert.ok(system.includes(course.instructionHash));assert.ok(system.includes('company-launch-plan'));
@@ -52,14 +52,14 @@ test('official startup Host revises unknown costs, runs real review/browser tool
       if(calls===2)action={name:'academy_review_startup_plan',args:{}};
       if(calls===3){const r=await readReview();assert.equal(r.status,'needs_revision');assert.equal(r.computedScenarios[0].contributionPerUnit,null);assert.ok(r.findings.some(x=>x.code==='inputs:base'));reviews.push({stage:'broken',report:r});action=write('v2-conditional');}
       if(calls===4)action={name:'academy_review_startup_plan',args:{}};
-      if(calls===5){const r=await readReview();assert.equal(r.status,'reviewed_with_limits');assert.equal(r.computedScenarios[0].contributionPerUnit,37);assert.equal(r.computedScenarios[0].monthlyOperatingSurplus,2700);reviews.push({stage:'conditional',report:r});action=nav();}
+      if(calls===5){const r=await readReview();assert.equal(r.status,'needs_research');assert.equal(r.computedScenarios[0].contributionPerUnit,37);assert.equal(r.computedScenarios[0].monthlyOperatingSurplus,2700);reviews.push({stage:'conditional',report:r});action=nav();}
       if(calls===6)action=evaluate();
       if(calls===7){assert.match(textOf(body),/已打开测试明细/);assert.match(textOf(body),/37/);action={name:'mcp__playwright-mcp__browser_take_screenshot',args:{}};}
       if(calls===8){assert.ok(JSON.stringify(body.messages).includes('image_url'),'actual screenshot enters provider input');action=sync();}
     }else{
       if(calls===1)action=write('v3-cost-change',{cost:35});
       if(calls===2)action={name:'academy_review_startup_plan',args:{}};
-      if(calls===3){const r=await readReview();assert.equal(r.status,'reviewed_with_limits');assert.equal(r.computedScenarios[0].contributionPerUnit,22);assert.equal(r.computedScenarios[0].monthlyOperatingSurplus,1200);assert.equal(r.computedScenarios[0].breakEvenUnits,46);reviews.push({stage:'cost-change',report:r});action=nav();}
+      if(calls===3){const r=await readReview();assert.equal(r.status,'needs_research');assert.equal(r.computedScenarios[0].contributionPerUnit,22);assert.equal(r.computedScenarios[0].monthlyOperatingSurplus,1200);assert.equal(r.computedScenarios[0].breakEvenUnits,46);reviews.push({stage:'cost-change',report:r});action=nav();}
       if(calls===4)action=evaluate();
       if(calls===5){assert.match(textOf(body),/22/);action=sync();}
     }

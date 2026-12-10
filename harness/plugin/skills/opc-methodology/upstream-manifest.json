@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repository": "https://github.com/easychen/opc-methodology",
+    "commit": "b3d0503a52298a2fbe4751231f3119d6a015eab5",
+    "author": "Easy (easychen)",
+    "authorURL": "https://ftqq.com",
+    "license": "CC-BY-NC-SA-4.0",
+    "licenseURL": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "licensePath": "LICENSE",
+    "retrievedOn": "2026-12-10"
+  },
+  "distribution": {
+    "originalFilesUnmodified": true,
+    "upstreamFileCount": 41,
+    "upstreamBytes": 101564,
+    "skillCount": 9,
+    "skillAssetBytes": 80715,
+    "scriptsIncluded": false,
+    "bookImagesIncluded": false,
+    "globalSkillInstallation": false
+  },
+  "catalog": [
+    {
+      "name": "opc-asset-ops",
+      "description": "Turn repeatable outputs of a one-person company into compounding assets. Use when Codex needs to explain asset-compounding concepts when needed, verify prerequisite outputs, ask one question at a time, present multiple assetization priorities, and write user-confirmed outputs into `opc-doc/`.",
+      "path": "skills/opc-asset-ops/SKILL.md",
+      "resourceDirectory": "skills/opc-asset-ops",
+      "upstreamPath": "skills/opc-asset-ops/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-business-model-design",
+      "description": "Design a viable business model for a one-person company using Lean Canvas and a simplified Business Model Canvas. Use when Codex needs to explain the business-model concepts when needed, verify niche and value-proposition prerequisites, ask one question at a time, present multiple model choices, and write user-confirmed outputs into `opc-doc/`.",
+      "path": "skills/opc-business-model-design/SKILL.md",
+      "resourceDirectory": "skills/opc-business-model-design",
+      "upstreamPath": "skills/opc-business-model-design/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-conversion-loop",
+      "description": "Design a conversion loop for a one-person company from reach to lead capture to purchase. Use when Codex needs to explain conversion concepts when needed, verify MVP prerequisites, ask one question at a time, present multiple conversion-path options, and write user-confirmed outputs into `opc-doc/`.",
+      "path": "skills/opc-conversion-loop/SKILL.md",
+      "resourceDirectory": "skills/opc-conversion-loop",
+      "upstreamPath": "skills/opc-conversion-loop/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-dashboard-review",
+      "description": "Review the operating health of a one-person company using lightweight metrics, bottleneck analysis, and stop-loss logic. Use when Codex needs to explain review concepts when needed, verify available outputs, ask one question at a time, present multiple bottleneck hypotheses, and write user-confirmed outputs into `opc-doc/`.",
+      "path": "skills/opc-dashboard-review/SKILL.md",
+      "resourceDirectory": "skills/opc-dashboard-review",
+      "upstreamPath": "skills/opc-dashboard-review/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-mvp-designer",
+      "description": "Define the smallest viable experiment and MVP for a selected one-person company opportunity. Use when Codex needs to explain what MVP means when needed, verify prerequisites, ask one question at a time, present multiple MVP options, and write user-confirmed outputs into `opc-doc/`.",
+      "path": "skills/opc-mvp-designer/SKILL.md",
+      "resourceDirectory": "skills/opc-mvp-designer",
+      "upstreamPath": "skills/opc-mvp-designer/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-niche-positioning",
+      "description": "Find and position a viable niche market for a one-person company by combining market mapping and customer segmentation. Use when Codex needs to explain niche concepts when needed, check founder-resource prerequisites, ask one question at a time, generate multiple niche options, and write user-confirmed positioning outputs into `opc-doc/`.",
+      "path": "skills/opc-niche-positioning/SKILL.md",
+      "resourceDirectory": "skills/opc-niche-positioning",
+      "upstreamPath": "skills/opc-niche-positioning/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-orchestrator",
+      "description": "Orchestrate the full one-person company workflow across all OPC skills. Use when Codex needs to start, continue, or review the complete 一人企业方法论流程, read prior outputs from `opc-doc/`, determine the user's familiarity and preferred interaction mode, explain terms when needed, ask one question at a time, offer user-selectable options, and summarize the next concrete action for a Chinese-speaking user.",
+      "path": "skills/opc-orchestrator/SKILL.md",
+      "resourceDirectory": "skills/opc-orchestrator",
+      "upstreamPath": "skills/opc-orchestrator/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-resource-audit",
+      "description": "Inventory all founder resources across 8 categories for a one-person company. Use when Codex needs to systematically confirm what resources the founder has — experience, network, skills, relationships, channels, assets, time/money constraints, hard limits — by first doing a broad scan of each category, then drilling into specifics (distribution, usable portions, how to use, cost of use), and producing a confirmed detailed resource inventory written to `opc-doc/`. Does NOT analyze directions, preferences, suitability, or risk tolerance — those belong to downstream skills.",
+      "path": "skills/opc-resource-audit/SKILL.md",
+      "resourceDirectory": "skills/opc-resource-audit",
+      "upstreamPath": "skills/opc-resource-audit/SKILL.md",
+      "originalInstructionsUnmodified": true
+    },
+    {
+      "name": "opc-value-proposition",
+      "description": "Design value propositions for candidate customer segments and help the user choose the strongest one. Use when Codex needs to explain jobs, pains, and gains when needed, check niche-positioning prerequisites, ask one question at a time, present multiple value-proposition options, and write user-confirmed outputs into `opc-doc/`.",
+      "path": "skills/opc-value-proposition/SKILL.md",
+      "resourceDirectory": "skills/opc-value-proposition",
+      "upstreamPath": "skills/opc-value-proposition/SKILL.md",
+      "originalInstructionsUnmodified": true
+    }
+  ],
+  "files": [
+    {
+      "path": "LICENSE",
+      "bytes": 20849,
+      "sha256": "1349a4b6148492b44f629e64eed676612e234fe9a839e4f3b277c1482c8849f1"
+    },
+    {
+      "path": "skills/opc-asset-ops/SKILL.md",
+      "bytes": 5643,
+      "sha256": "4892f0d65b50aff41ce173d7614aee0d5f1d9683cf16a4e9bd587da32ccc1227"
+    },
+    {
+      "path": "skills/opc-asset-ops/agents/openai.yaml",
+      "bytes": 286,
+      "sha256": "65c2e73574d308c1942f2c7a2ee16261a40368c66fe7b09b5c535e8e0e3ebd83"
+    },
+    {
+      "path": "skills/opc-asset-ops/references/asset-taxonomy.md",
+      "bytes": 145,
+      "sha256": "fd6ab57f7d3a6b40d8989dcf9d9799168e8e18efdda76e75131e8eed7e7233fd"
+    },
+    {
+      "path": "skills/opc-asset-ops/references/knowledge-structure.md",
+      "bytes": 130,
+      "sha256": "7122b8b5395a245369136db14e39f93a19acf83d018ce91a1b02e7bf14bf7a75"
+    },
+    {
+      "path": "skills/opc-business-model-design/SKILL.md",
+      "bytes": 5351,
+      "sha256": "c01a2702c6067dbd3e110c08ea18568b2be0ff75264397687c020de6925cc1f1"
+    },
+    {
+      "path": "skills/opc-business-model-design/agents/openai.yaml",
+      "bytes": 319,
+      "sha256": "993abb62641c8632a8eee3edbe250e8d4c7a5a28e61319f0b70e000e0125c02f"
+    },
+    {
+      "path": "skills/opc-business-model-design/references/bmc-lite.md",
+      "bytes": 175,
+      "sha256": "2b82f079659adb46bfd4c89a7dcf06466386b6b7e0bcced818bf7eec6df678f0"
+    },
+    {
+      "path": "skills/opc-business-model-design/references/lean-canvas-lite.md",
+      "bytes": 205,
+      "sha256": "b36a4edb2174f34936fa4e5ab52a4eaeb319fb4da85233db222b90ce2ef149c0"
+    },
+    {
+      "path": "skills/opc-business-model-design/references/pricing-checklist.md",
+      "bytes": 231,
+      "sha256": "6f54c4569efa36fbe282086534fdd90111f6e97e7a7950296e2cbab58ac2ec72"
+    },
+    {
+      "path": "skills/opc-conversion-loop/SKILL.md",
+      "bytes": 4778,
+      "sha256": "f0b84ff02a2029690ebec59af2c83786c8bd1780ef02675c283feed9f9e86314"
+    },
+    {
+      "path": "skills/opc-conversion-loop/agents/openai.yaml",
+      "bytes": 272,
+      "sha256": "d06c08b9730a403e93819f9aa9a8a1c4567f7074b2f6370de18620c9efd23986"
+    },
+    {
+      "path": "skills/opc-conversion-loop/references/channel-playbook.md",
+      "bytes": 174,
+      "sha256": "9af7d760176e642e3bda3999cb21fafa139e98fd45c0b91e236074243e6831eb"
+    },
+    {
+      "path": "skills/opc-conversion-loop/references/conversion-patterns.md",
+      "bytes": 213,
+      "sha256": "1826be1df48fbf56e35b8dda9c6247df981d11b183ee5348e5358f279402a973"
+    },
+    {
+      "path": "skills/opc-dashboard-review/SKILL.md",
+      "bytes": 4727,
+      "sha256": "0866a6deedd6d9d124fcedb97ef0b733f21c2b47dc35d138a19bd832532aaf9e"
+    },
+    {
+      "path": "skills/opc-dashboard-review/agents/openai.yaml",
+      "bytes": 308,
+      "sha256": "f1c5e4ca4ac23d863871e892a25633ef346ab67ebcac314434ba5c06f7b25f10"
+    },
+    {
+      "path": "skills/opc-dashboard-review/references/review-metrics.md",
+      "bytes": 156,
+      "sha256": "48a35f3a7112c5a936f61ece8ca200672b6a0b1988ec1fca77e745db70725e05"
+    },
+    {
+      "path": "skills/opc-dashboard-review/references/stop-loss-rules.md",
+      "bytes": 172,
+      "sha256": "0ce92985b215e0913f6700bcf8bf3ac30f1470dbc6088f9e2bded1b4404e9bd2"
+    },
+    {
+      "path": "skills/opc-dashboard-review/references/weekly-review-template.md",
+      "bytes": 134,
+      "sha256": "775b7db9cf9fe7c90d01dda4da2d43e0877812d6bc6bd5c936b146dfece47818"
+    },
+    {
+      "path": "skills/opc-mvp-designer/SKILL.md",
+      "bytes": 4586,
+      "sha256": "fe236748ed98ae35261e1081e844e55cf26986f9ffa70a37451c3b92887d6eb7"
+    },
+    {
+      "path": "skills/opc-mvp-designer/agents/openai.yaml",
+      "bytes": 282,
+      "sha256": "13ff0b917689f31b4d4fdb9fe6c19f4efb75cf519f71a5c68faff3e510424b3b"
+    },
+    {
+      "path": "skills/opc-mvp-designer/references/experiment-template.md",
+      "bytes": 159,
+      "sha256": "8405db606aa7538db4d0ae53a41ab963fc65f79120283fcdb7e7ab1f4c20460c"
+    },
+    {
+      "path": "skills/opc-mvp-designer/references/mvp-patterns.md",
+      "bytes": 256,
+      "sha256": "058fbdba5a34a8f1c35d0c2b289688d6f35ae1bcd36addffc69615461adc98c8"
+    },
+    {
+      "path": "skills/opc-niche-positioning/SKILL.md",
+      "bytes": 14544,
+      "sha256": "9e7782b2ce97497a94d2f5822c159403b6a12c13e3a447d6d46fa9a801ccccbf"
+    },
+    {
+      "path": "skills/opc-niche-positioning/agents/openai.yaml",
+      "bytes": 291,
+      "sha256": "ae5323ca229a1209fe708730e5abb098be80aabe913cb883338b2f11d6b2e840"
+    },
+    {
+      "path": "skills/opc-niche-positioning/references/market-scan-checklist.md",
+      "bytes": 246,
+      "sha256": "c1810078e0903072daae7027a616faffb3ab07a9652572d99c66b90c4ea72d2a"
+    },
+    {
+      "path": "skills/opc-niche-positioning/references/niche-evaluation.md",
+      "bytes": 233,
+      "sha256": "5ad3fbe39b40aee6f2675a02f4a047c0ab550f654bce02254c640bbcbecd493e"
+    },
+    {
+      "path": "skills/opc-niche-positioning/references/positioning-formula.md",
+      "bytes": 194,
+      "sha256": "f7b20159733d3801799c8a43764fb73fa16b2e5da183d8784e43d6f1514986a6"
+    },
+    {
+      "path": "skills/opc-orchestrator/SKILL.md",
+      "bytes": 10716,
+      "sha256": "128715d21b3627422c5f0cd319a02cbb46445d95363aba2a3ed1403c1f18e25d"
+    },
+    {
+      "path": "skills/opc-orchestrator/agents/openai.yaml",
+      "bytes": 281,
+      "sha256": "abe85f66e20af4e24897dad3b371ef05099271bae82d27dd40739aaf1d71d2a1"
+    },
+    {
+      "path": "skills/opc-orchestrator/references/file-contract.md",
+      "bytes": 3265,
+      "sha256": "fcf430511623914b60708f0987ce3a5cba1bcd4725ac88e5f59214b8c7b00e1c"
+    },
+    {
+      "path": "skills/opc-orchestrator/references/interaction-protocol.md",
+      "bytes": 2609,
+      "sha256": "a69eff53898a97a7df8c59f80eeb53c889c9db1f30fa018408644ebc87192a64"
+    },
+    {
+      "path": "skills/opc-orchestrator/references/stage-map.md",
+      "bytes": 2384,
+      "sha256": "15ee19973bf058e3cfa05630afe3c7572e70901cfe778fb4697ad0f3348a4727"
+    },
+    {
+      "path": "skills/opc-resource-audit/SKILL.md",
+      "bytes": 8024,
+      "sha256": "ff447bc8f27425f14c1ced06134ebe80e68d51a6367786ad9755f8b7f7a3f4a3"
+    },
+    {
+      "path": "skills/opc-resource-audit/agents/openai.yaml",
+      "bytes": 295,
+      "sha256": "3d010137fd0c1a3ef59a8d5d8dc1c72a080328c49dbf922c8302d201f806ffdb"
+    },
+    {
+      "path": "skills/opc-resource-audit/references/resource-categories.md",
+      "bytes": 2452,
+      "sha256": "18ef3553921e1bb195a537a1a35d9ed9463d80ce7b3b467cd0b57fb136ee6ace"
+    },
+    {
+      "path": "skills/opc-resource-audit/references/scoring-rubric.md",
+      "bytes": 267,
+      "sha256": "a17dd8b70354744fab866148334cf2c314e4453b0d9c36fe37de9054d5ce0903"
+    },
+    {
+      "path": "skills/opc-value-proposition/SKILL.md",
+      "bytes": 5361,
+      "sha256": "da3944f55e47abdbf316dfc2073b3eddb30d010b5cab4b79349758a525df8271"
+    },
+    {
+      "path": "skills/opc-value-proposition/agents/openai.yaml",
+      "bytes": 303,
+      "sha256": "0bfe40f1bf36cca0e57680c9c2f5dd2896fc6dfb19ddcee2eb11da81e7258435"
+    },
+    {
+      "path": "skills/opc-value-proposition/references/messaging-template.md",
+      "bytes": 241,
+      "sha256": "353f58149c161b35242a138357194a2e36d2ea012e02939c4d6b2c416d2db4d3"
+    },
+    {
+      "path": "skills/opc-value-proposition/references/vpc-lite.md",
+      "bytes": 307,
+      "sha256": "ece705592134fd8450fc5f194924f65cd466735587bae6d566c8974abe870904"
+    }
+  ],
+  "excludedUpstreamContent": [
+    ".git metadata",
+    "README.md (source attribution retained separately here)",
+    "src/ book text and images",
+    "book.toml",
+    "words.sh"
+  ],
+  "resourceResolution": {
+    "relativeReferences": "Resolve relative links against catalog.resourceDirectory; all referenced references/*.md files are bundled unchanged.",
+    "workspaceState": "opc-doc/ in each course workspace, as required by the original skills; this is learner state, not a packaged skill resource.",
+    "missingLocalReferences": []
+  },
+  "runtimeNeeds": [
+    "Read and write ordinary files in the current course workspace",
+    "Load another named OPC skill when the original skill delegates",
+    "Follow source provenance and authorization rules of the Academy course"
+  ],
+  "scopeNotes": [
+    "This manifest records upstream assets; loading, course-specific guidance and artifact synchronization are implemented separately.",
+    "Skill instructions alone do not fetch or verify market evidence.",
+    "The upstream license applies to the included original materials and adaptations; independently authored learner outputs are not automatically relicensed merely by invoking a skill. Any reproduced or adapted upstream material remains subject to its license."
+  ]
+}
