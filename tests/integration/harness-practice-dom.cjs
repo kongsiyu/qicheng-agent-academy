@@ -20,15 +20,16 @@ async function startServer(identity,{courseIds,updateService}={}){
  const server=createServer({dataDir:directory,staticRoot:repo,origins:[webOrigin],localBridge,modelConfigVersion:3,now:()=>clock.now,...(courseIds?{courseIds}:{}),...(updateService?{updateService}:{})});await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});await server.coordinator.ready;
  return {directory,clock,localBridge,server,origin:'http://127.0.0.1:'+server.address().port,identity};
 }
-async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,session,actualApp=false,lnaDenied=false,dropStartResponse=false,bootstrapFailures=0,start401=false,courseId='personal-site-delivery',courseIds,preparePhotos,cacheReadBarrier,bootstrapReply,releaseResponse,updateService}={}){
+async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,session,actualApp=false,lnaDenied=false,dropStartResponse=false,bootstrapFailures=0,start401=false,courseId='personal-site-delivery',courseIds,preparePhotos,cacheReadBarrier,bootstrapReply,releaseResponse,updateService,confirmReplies=[]}={}){
  const state=serverState||await startServer(identity,{courseIds,updateService}),requests=[],releaseRequests=[],errors=[],downloads=[],opens=[],toasts=[],bootstrapReplies=[],updateBootstrapReplies=[];
- env={...state,indexedDB,requests,releaseRequests,errors,downloads,opens,toasts,bootstrapReplies,updateBootstrapReplies,w:null,dom:null,ui:null,online:true,lnaDenied,selectedMaterials:clone(materials),cacheWrites:0,cacheReadsCompleted:0,modelSettings:0,dropped:false,actualApp,bootstrapFailures,start401};
+ env={...state,indexedDB,requests,releaseRequests,errors,downloads,opens,toasts,bootstrapReplies,updateBootstrapReplies,w:null,dom:null,ui:null,online:true,lnaDenied,selectedMaterials:clone(materials),cacheWrites:0,cacheReadsCompleted:0,modelSettings:0,dropped:false,actualApp,bootstrapFailures,start401,confirmReplies:[...confirmReplies],confirmations:[],updateStatusFailures:0,updateStatus401:false,updateStatus401Count:0};
  const virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',error=>{if(!/navigation|scroll/i.test(error.message))errors.push(error.message);});
  const seedLocal=local||{...oldRecords,[modelKey]:JSON.stringify(model)},seedSession=session||{[modelKey]:syntheticKey};
  const configure=w=>{
   env.w=w;Object.defineProperty(w,'crypto',{value:webcrypto,configurable:true});w.indexedDB=indexedDB;w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;w.Blob=Blob;w.File=File;w.Headers=Headers;w.Response=Response;w.Request=Request;w.AbortController=AbortController;w.AbortSignal=AbortSignal;w.QICHENG_ACADEMY_SERVICE=state.origin;
   const ActualDate=w.Date;w.Date=class extends ActualDate{constructor(...args){super(...(args.length?args:[state.clock.now]));}static now(){return state.clock.now;}};
   w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};w.matchMedia=()=>({matches:false});w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  w.confirm=message=>{env.confirmations.push(String(message));return env.confirmReplies.shift()===true;};
   // The DOM ignores async event-handler return values. Track only the real
   // handlers invoked by an explicit fixture click, so tests await network,
   // IndexedDB and rendering completion rather than an unrelated poll request.
@@ -52,11 +53,13 @@ async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,s
    const request={path:target.pathname,method:init.method||'GET',body:typeof init.body==='string'?JSON.parse(init.body):undefined,headers:Object.fromEntries(headers),credentials:init.credentials};requests.push(request);
    if(!env.online||env.lnaDenied)throw new TypeError('Explicit synthetic LNA or local network refusal.');
    if(request.path==='/academy/v1/bootstrap'&&env.bootstrapFailures>0){env.bootstrapFailures--;throw new TypeError('Explicit fixture: the client local listener has not started yet.');}
+   if(request.path==='/academy/update/v1/status'&&env.updateStatusFailures>0){env.updateStatusFailures--;throw new TypeError('Explicit fixture: the local listener is briefly unavailable during restart.');}
    if(headers.has('X-Academy-Bridge')||headers.has('X-Academy-Update')||init.method==='POST'){
     const preflight=await globalThis.fetch(target,{method:'OPTIONS',headers:{Origin:webOrigin,'Access-Control-Request-Method':request.method,'Access-Control-Request-Headers':headers.has('X-Academy-Update')?'content-type,x-academy-update':headers.has('X-Academy-Bridge')?'content-type,x-academy-bridge':'content-type','Access-Control-Request-Private-Network':'true'}});
     assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),webOrigin);assert.equal(preflight.headers.get('access-control-allow-private-network'),'true');
    }
    if(env.start401&&request.path==='/academy/v1/runs'&&request.method==='POST'){env.start401=false;headers.set('X-Academy-Bridge','invalid-token-for-real-401');}
+   if(env.updateStatus401&&request.path==='/academy/update/v1/status'){env.updateStatus401=false;env.updateStatus401Count++;headers.set('X-Academy-Update','invalid-update-token-for-real-401');}
    let response=await globalThis.fetch(target,{...init,headers});assert.equal(response.headers.get('access-control-allow-origin'),webOrigin);assert.equal(response.headers.has('set-cookie'),false,'the local bridge never creates a browser Cookie');
    if(request.path==='/academy/v1/bootstrap'&&response.ok){let data=await response.clone().json();if(bootstrapReply){data=bootstrapReply(data);response=new Response(JSON.stringify(data),{status:response.status,headers:response.headers});}bootstrapReplies.push(data);}
    if(request.path==='/academy/update/v1/bootstrap'&&response.ok)updateBootstrapReplies.push(await response.clone().json());

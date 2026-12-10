@@ -6,6 +6,7 @@ import z from '@deepseek-ai/schemastery';
 import {AcademyCoordinator} from './core/coordinator.mjs';
 import {startLocalBridge,DEFAULT_WEB_ORIGINS} from './core/local-bridge.mjs';
 import {AcademySelfUpdate} from './core/self-update.mjs';
+import {createDesktopRestarter} from './core/restart.mjs';
 import {AcademyAdapter,PROVIDER} from './official-adapter.mjs';
 import {exportAlbum} from './core/album-export.mjs';
 import {renderAlbum,renderAlbumContent} from './core/album-render.mjs';
@@ -31,17 +32,25 @@ export async function apply(ctx,config){
   const stateRoot=config.stateDirectory||path.join(process.env.DSH_HOME||path.join(os.homedir(),'.dsh'),'qicheng-academy');
   const transport=config.transport||'local';let bridge=null,coordinator;
   const root=ctx.root||ctx,updateLock=Symbol.for('qicheng.academy.update-lock'),updateCoordinator=Symbol.for('qicheng.academy.update-coordinator');
-  const busy=()=>!coordinator||coordinator.updateBusy()||ctx.agents.list().some(agent=>agent.status!=='idle');
-  const updater=transport==='local'?await new AcademySelfUpdate({directory:path.join(stateRoot,'updates'),installedVersion:packageManifest.version,runtime:targetRuntime,isBusy:busy,setLocked:value=>{root[updateLock]=value;(root[updateCoordinator]||coordinator)?.pauseForUpdate(value);},install:async(archive,expected)=>{
+  const busy=()=>coordinator?.updateBusy()===true||ctx.agents.list().some(agent=>agent.status!=='idle');
+  const restarter=await createDesktopRestarter({directory:path.join(stateRoot,'updates'),isBusy:busy}).initialize();
+  const updater=await new AcademySelfUpdate({directory:path.join(stateRoot,'updates'),installedVersion:packageManifest.version,runtime:targetRuntime,isBusy:busy,restarter,setLocked:value=>{root[updateLock]=value;(root[updateCoordinator]||coordinator)?.pauseForUpdate(value);},install:async(archive,expected)=>{
     const manager=root.get('pluginManager');if(!manager)throw Error('official_manager_missing');
     return manager.installBundle(archive,{enabled:true,expected,registry:'http://127.0.0.1:9'});
-  }}).initialize():null;
+  }}).initialize();
   const versions={pluginVersion:packageManifest.version,harnessVersion:targetRuntime,modelConfigVersion:3};
+  const modeState=async value=>({...value,...versions,mode:transport,connected:transport==='local'?!!bridge:value.paired,...(bridge?{bridgeId:bridge.bridgeId}:{}),update:await updater.status(),welcomeNotice:'官方客户端首次无Key启动仍可能显示欢迎页：选择Add API Key后点Set up later，无需填写第二份Key。'});
+  async function updateAction(body){
+    if(!['check-update','apply-update','restart'].includes(body?.action))return false;
+    const fields=body.action==='check-update'?['action']:body.action==='apply-update'?['action','requestId','releaseId']:['action','requestId'];
+    if(!body||Array.isArray(body)||Object.keys(body).length!==fields.length||Object.keys(body).some(key=>!fields.includes(key))||body.action!=='check-update'&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.requestId||'')||body.action==='apply-update'&&!/^[a-f0-9]{64}$/.test(body.releaseId||''))throw Error('更新操作参数无效。');
+    if(body.action==='check-update')return updater.check();if(body.action==='apply-update')return updater.apply({requestId:body.requestId,releaseId:body.releaseId});return updater.restart({requestId:body.requestId});
+  }
   if(transport==='local'){
     try{bridge=await startLocalBridge({stateRoot,port:config.localPort??8830,origins:config.allowedWebOrigins||DEFAULT_WEB_ORIGINS,cryptoAPI:Crypto,getCourse:Courses.getCourse,listCourses:Courses.listCourses,createServer:Server.createServer,updateService:updater,...versions});}
-    catch(error){const message=String(error.message||'本机学院连接没有启动。').slice(0,500);ctx.connection.fetch.register({path:'/api/qicheng-academy',methods:['GET'],requestBody:'buffered',fetch:async request=>Response.json(new URL(request.url).searchParams.get('ready')==='1'?{ready:false,runtime:targetRuntime,...versions,error:message}:{mode:'local',connected:false,...versions,error:message,baseURL:'http://127.0.0.1:'+(config.localPort??8830),device:{},runs:[]},{headers:{'Cache-Control':'no-store'}})});return;}
+    catch(error){const message=String(error.message||'本机学院连接没有启动。').slice(0,500),failedState=()=>modeState({error:message,baseURL:'http://127.0.0.1:'+(config.localPort??8830),device:{},runs:[]});
+      ctx.connection.fetch.register({path:'/api/qicheng-academy',methods:['GET','POST'],requestBody:'buffered',fetch:async request=>{try{if(request.method==='GET')return Response.json(new URL(request.url).searchParams.get('ready')==='1'?{ready:false,runtime:targetRuntime,...versions,error:message}:await failedState(),{headers:{'Cache-Control':'no-store'}});const raw=await request.text();if(raw.length>3000)throw Error('更新操作请求过大。');const update=await updateAction(JSON.parse(raw));if(!update)throw Error('本机连接尚未启动，此处仅可检查或更新插件。');return Response.json({...await failedState(),update},{headers:{'Cache-Control':'no-store'}});}catch{return Response.json({error:'更新操作未完成，请检查参数或稍后重试。'},{status:400});}}});ctx.effect(()=>()=>updater.close());return;}
   }
-  const modeState=value=>({...value,...versions,mode:transport,connected:transport==='local'?!!bridge:value.paired,...(bridge?{bridgeId:bridge.bridgeId}:{}),welcomeNotice:'官方客户端首次无Key启动仍可能显示欢迎页：选择Add API Key后点Set up later，无需填写第二份Key。'});
   const attached=new WeakSet();
   const presetForCourse=course=>course.browserMode==='visible-isolated'?'qicheng-academy-visible':'qicheng-academy';
   const announce=()=>ctx.emit('llm/models-updated',PROVIDER);
@@ -92,11 +101,12 @@ export async function apply(ctx,config){
   const route='/api/qicheng-academy';ctx.connection.fetch.register({path:route,methods:['GET','POST'],requestBody:'buffered',fetch:async request=>{
     try{
       const url=new URL(request.url);
-      if(request.method==='GET'){if(url.searchParams.get('ready')==='1'){if(!coordinator.readiness().ready)await coordinator.pollOnce();return Response.json({...coordinator.readiness(),...versions},{headers:{'Cache-Control':'no-store'}});}return Response.json(modeState(coordinator.publicState()),{headers:{'Cache-Control':'no-store'}});}
+      if(request.method==='GET'){if(url.searchParams.get('ready')==='1'){if(!coordinator.readiness().ready)await coordinator.pollOnce();return Response.json({...coordinator.readiness(),...versions},{headers:{'Cache-Control':'no-store'}});}return Response.json(await modeState(coordinator.publicState()),{headers:{'Cache-Control':'no-store'}});}
       const raw=await request.text();if(raw.length>3000)return Response.json({error:'学院操作请求过大。'},{status:400});const body=JSON.parse(raw);
+      const update=await updateAction(body);if(update)return Response.json({...await modeState(coordinator.publicState()),update},{headers:{'Cache-Control':'no-store'}});
       if(['set-model','set-reasoning-effort','set-routing-mode'].includes(body?.action))return Response.json({error:'请在Harness会话输入框的原生模型菜单中选择模型和思考级别。'},{status:400});
       if(transport==='local')return Response.json({error:'本机直连不需要输入地址、配对码或指纹，请回学院Web连接这台电脑。'},{status:400});
-      if(body?.action!=='pair')return Response.json({error:'不支持的学院操作。'},{status:400});return Response.json(modeState(await coordinator.pair(body.code,body.name,body.baseURL)));
+      if(body?.action!=='pair')return Response.json({error:'不支持的学院操作。'},{status:400});return Response.json(await modeState(await coordinator.pair(body.code,body.name,body.baseURL)));
     }catch(error){return Response.json({error:coordinator.safeError(error)},{status:400,headers:{'Cache-Control':'no-store'}});}
   }});
   ctx.effect(()=>async()=>{updater?.close();await coordinator.close();await bridge?.close();});coordinator.start(Math.max(1000,config.pollIntervalMs||3000));

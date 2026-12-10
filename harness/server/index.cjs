@@ -100,7 +100,10 @@ function createServer(options={}){
       V.fields(body,['requestId','releaseId']);const requestId=V.uuid(body.requestId);if(typeof body.releaseId!=='string'||!/^[a-f0-9]{64}$/.test(body.releaseId))V.fail(400,'invalid_update_release','更新版本标识无效，请重新检查更新。');
       return updateService.apply({requestId,releaseId:body.releaseId});
     }
-    if(['/bootstrap','/status','/check','/apply'].includes(route))V.fail(405,'method_not_allowed','此更新接口不支持该请求方法。');
+    if(route==='/restart'&&req.method==='POST'){
+      V.fields(body,['requestId']);const requestId=V.uuid(body.requestId);if(typeof updateService.restart!=='function')V.fail(404,'restart_unavailable','这版客户端不支持自动重启，请手动退出并重新打开Harness。');return updateService.restart({requestId});
+    }
+    if(['/bootstrap','/status','/check','/apply','/restart'].includes(route))V.fail(405,'method_not_allowed','此更新接口不支持该请求方法。');
     V.fail(404,'update_not_found','此更新接口不存在。');
   }
   function device(req){
