@@ -21,7 +21,7 @@ test('the rental course keeps its separate identity and preserves the other thre
   };
   for(const [id,digest]of Object.entries(prior))assert.equal(sha(JSON.stringify(Courses.getCourse(id))),digest,id+' must keep its complete versioned contract');
   assert.ok(rental);assert.equal(rental.version,'2026-12-09.4');assert.equal(rental.runtime,'deepseek-harness');assert.equal(rental.level,'高级 · 带着做');assert.equal(sha(rental.instruction),rental.instructionHash);assert.equal(rental.browserMode,'visible-isolated');
-  assert.deepEqual(Courses.listCourses().map(item=>item.id),['personal-site-delivery','family-memory-album',rental.id,'xianyu-idle-listing']);
+  assert.deepEqual(Courses.listCourses().slice(0,4).map(item=>item.id),['personal-site-delivery','family-memory-album',rental.id,'xianyu-idle-listing']);
   assert.deepEqual(rental.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(rental.modelPurposes,['conversation','compaction']);
   assert.throws(()=>{rental.checkpoints[0].evidence='already passed';},TypeError);assert.throws(()=>{rental.inputPolicy.textExtensions.push('.pdf');},TypeError);
   const all=Courses.listCourses();all.splice(0,all.length);assert.equal(Courses.getCourse(rental.id),rental);assert.equal(Courses.getCourse('rental'),null);
