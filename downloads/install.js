@@ -3,7 +3,7 @@
   'use strict';
   // These defaults preserve the package-inspection API. Download links always
   // come from the validated release returned by read(), including later versions.
-  const PLUGIN='0.8.0',HARNESS='0.2.2-rc.5',FILE='qicheng-harness-academy-'+PLUGIN+'-dsh-'+HARNESS+'-offline.zip',MAX_DOWNLOAD=100*1024*1024;
+  const PLUGIN='0.9.0',HARNESS='0.2.2-rc.5',FILE='qicheng-harness-academy-'+PLUGIN+'-dsh-'+HARNESS+'-offline.zip',MAX_DOWNLOAD=100*1024*1024;
   let readSequence=0,mountPromise=null;
   const unavailable=()=>Error('暂时无法核对最新学院安装包。请重新核对，或刷新更新页后再试；更新无需先连接客户端。');
   const validVersion=value=>typeof value==='string'&&value.length<=64&&/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(value);

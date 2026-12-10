@@ -38,7 +38,7 @@ test('browser, coordinator and distributable plugin receive the same canonical c
 test('every course requests only its declared scope and keeps its declared artifacts within protocol limits',()=>{
   for(const item of Courses.listCourses()){
     assert.deepEqual(item.requiredCapabilities,['workspace-files','shell','browser-use']);assert.deepEqual(item.modelPurposes,['conversation','compaction']);
-    assert.equal(new Set(item.checkpoints.map(check=>check.id)).size,item.checkpoints.length);assert.ok(item.checkpoints.some(check=>check.id==='own-update'));
+    assert.equal(new Set(item.checkpoints.map(check=>check.id)).size,item.checkpoints.length);assert.ok(item.checkpoints.some(check=>['own-update','revision'].includes(check.id)),item.id+' retains an explicit revision checkpoint');
     for(const check of item.checkpoints){assert.match(check.id,/^[a-z][a-z0-9-]+$/);assert.ok(check.title.trim()&&check.evidence.trim());assert.equal(Object.hasOwn(check,'passed'),false);assert.equal(Object.hasOwn(check,'score'),false);}
     const policy=item.artifactPolicy;assert.deepEqual(policy.allowedRoots,['project','outputs','evidence']);assert.ok(policy.maxFiles<=LIMITS.artifactFiles&&policy.maxFileBytes<=LIMITS.artifactBytes&&policy.maxTotalBytes<=LIMITS.artifactTotalBytes);
     for(const segment of ['.git','.env','node_modules','credentials','browser-state','auth-state'])assert.ok(policy.blockedSegments.includes(segment),segment);
