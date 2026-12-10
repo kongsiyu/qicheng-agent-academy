@@ -7,7 +7,7 @@ const {JSDOM,VirtualConsole}=require(path.join(dependencies,'node_modules/jsdom'
 const Download=require('../../downloads/install.js'),Assets=require('../../workshop-assets.js'),repo=path.resolve(__dirname,'../..');
 const zip=Buffer.from(Assets.zip([{name:'explicit-download-fixture.txt',bytes:new TextEncoder().encode('Synthetic download metadata test. No installation.').buffer}]));
 const sha=createHash('sha256').update(zip).digest('hex');
-const manifest={schemaVersion:1,pluginVersion:'0.7.0',harnessVersion:'0.2.2-rc.5',file:Download.filename,sha256:sha,size:zip.length,publishedAt:'2026-12-06T00:00:00.000Z',verifiedPlatforms:['darwin-arm64']};
+const manifest={schemaVersion:1,pluginVersion:'0.7.1',harnessVersion:'0.2.2-rc.5',file:Download.filename,sha256:sha,size:zip.length,publishedAt:'2026-12-06T00:00:00.000Z',verifiedPlatforms:['darwin-arm64']};
 const versionMetadata=pluginVersion=>({pluginVersion,file:'qicheng-harness-academy-'+pluginVersion+'-dsh-0.2.2-rc.5-offline.zip'});
 const fixtures=[
  {name:'verified release',valid:true},
