@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "pluginVersion": "0.7.0",
+  "pluginVersion": "0.7.1",
   "harnessVersion": "0.2.2-rc.5",
-  "file": "qicheng-harness-academy-0.7.0-dsh-0.2.2-rc.5-offline.zip",
-  "sha256": "4121aab8a96b19d610453ad027f11b23165cbd52df06ad9ec8b7eee29fca74cc",
-  "size": 4448992,
-  "publishedAt": "2026-12-10T02:28:59.843Z",
+  "file": "qicheng-harness-academy-0.7.1-dsh-0.2.2-rc.5-offline.zip",
+  "sha256": "2ad58486216d51a629fdf208d6bb99b58ff1749d119ce75844843409beeaa0c6",
+  "size": 4449020,
+  "publishedAt": "2026-12-10T02:57:23.615Z",
   "verifiedPlatforms": [
     "darwin-arm64"
   ]
