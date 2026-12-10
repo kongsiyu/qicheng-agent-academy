@@ -1,6 +1,6 @@
-/* Production update UI with real loopback HTTP, crypto and IndexedDB. Public
- * releases and older bootstrap replies are explicit API fixtures; this does
- * not install a plugin or represent native Harness execution. */
+/* Production update UI with real loopback HTTP, independent updater tokens,
+ * CORS/PNA, crypto and IndexedDB. The updater actor and releases are explicit
+ * fixtures: these tests do not install a plugin or execute native Harness. */
 'use strict';
 const assert=require('node:assert/strict');
 const Crypto=require('../../harness-crypto.js'),Courses=require('../../harness-course.js');
@@ -9,6 +9,7 @@ const course=Courses.getCourse('personal-site-delivery'),action=name=>'[data-har
 const e=()=>fixture.getEnvironment(),d=()=>e().w.document,notice=()=>d().querySelector('[data-harness-plugin-update]').textContent;
 const release=(version='0.3.0')=>({schemaVersion:1,pluginVersion:version,harnessVersion:'0.2.2-rc.5',file:'qicheng-harness-academy-'+version+'-dsh-0.2.2-rc.5-offline.zip',size:4416266,sha256:'a'.repeat(64)});
 const installed=pluginVersion=>data=>({...data,pluginVersion});
+const updatePath='/academy/update/v1/',updateRequests=()=>e().requests.filter(item=>item.path.startsWith(updatePath));
 const goal='保留这份正在输入的网站目标，更新检查后继续。';
 const storage=store=>Object.fromEntries(Array.from({length:store.length},(_,i)=>{const key=store.key(i);return [key,store.getItem(key)];}));
 async function unchanged(expectedOpens=0){
@@ -32,7 +33,7 @@ async function compatibleOlderPlugin(identity){
 async function sameVersionOlderCourse(identity){
  await open(identity,{bootstrapReply:data=>({...data,pluginVersion:'0.3.0',courses:data.courses.map(item=>item.id===course.id?{...item,version:'2026-12-01.0'}:item)}),releaseResponse:{status:200,body:release()}});
  await fixture.clickAndWait('connect');await releaseSettled();assert.match(notice(),/需要更新学院插件/);assert.match(notice(),/即使版本号相同，也需要更新课程内容/);assert.match(d().querySelector('[data-harness-error]').textContent,/尚未支持当前版本/);assert.notEqual(d().querySelector('[data-harness-connection]').textContent,'已连接本机客户端');
- assert.equal(e().requests.filter(item=>item.path.endsWith('/bootstrap')).length,1);assert.equal(e().requests.some(item=>item.method==='POST'),false);assert.equal(e().requests.some(item=>item.path==='/academy/v1/runs'),false);await unchanged();await fixture.close();
+ assert.equal(e().requests.filter(item=>item.path==='/academy/v1/bootstrap').length,1);assert.equal(e().requests.some(item=>item.method==='POST'),false);assert.equal(e().requests.some(item=>item.path==='/academy/v1/runs'),false);await unchanged();await fixture.close();
 }
 
 async function legacyWithoutVersion(identity){
@@ -41,7 +42,7 @@ async function legacyWithoutVersion(identity){
 }
 
 async function oldModelConfigCapability(identity){
- await open(identity,{bootstrapReply:data=>{return {...data,modelConfigVersion:2,pluginVersion:'0.5.0'};},releaseResponse:{status:200,body:release('0.6.0')}});await fixture.clickAndWait('connect');await releaseSettled();assert.match(notice(),/尚未支持多个模型与客户端手动选择/);assert.match(d().querySelector('[data-harness-error]').textContent,/0\.6\.0/);assert.equal(e().requests.some(item=>item.method==='POST'),false,'a same-course older plugin cannot receive a new thinking grant it cannot decrypt');assert.equal(e().requests.filter(item=>item.path.endsWith('/bootstrap')).length,1);await unchanged();await fixture.close();
+ await open(identity,{bootstrapReply:data=>{return {...data,modelConfigVersion:2,pluginVersion:'0.5.0'};},releaseResponse:{status:200,body:release('0.6.0')}});await fixture.clickAndWait('connect');await releaseSettled();assert.match(notice(),/尚未支持多个模型与客户端手动选择/);assert.match(d().querySelector('[data-harness-error]').textContent,/0\.6\.0/);assert.equal(e().requests.some(item=>item.method==='POST'),false,'a same-course older plugin cannot receive a new thinking grant it cannot decrypt');assert.equal(e().requests.filter(item=>item.path==='/academy/v1/bootstrap').length,1);await unchanged();await fixture.close();
 }
 
 async function oldPluginsWithoutCapability(identity){
@@ -52,7 +53,7 @@ async function oldPluginsWithoutCapability(identity){
 
 async function updateBeforeConnecting(identity){
  await fixture.boot(identity,{courseId:'rental-home-setup',lnaDenied:true,releaseResponse:{status:200,body:release('0.6.0')}});fixture.goal(goal);
- assert.match(notice(),/更新插件无需先连接客户端/);await fixture.clickAndWait('check-update');assert.deepEqual(e().requests,[],'checking and opening updates never require the old local listener');
+ assert.match(notice(),/更新插件无需先连接客户端/);await fixture.clickAndWait('check-update');assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap'],'checking updates probes its independent updater, never a course connection');
  const link=d().querySelector('[data-harness-update-link]'),target=new URL(link.href);assert.equal(target.searchParams.get('from'),'rental-home-setup');assert.equal(target.searchParams.get('release'),'0.6.0');assert.equal(target.searchParams.get('v'),'plugin-update-20261210-1');assert.equal(target.hash,'#update');assert.match(link.textContent,/无需连接/);assert.equal(d().querySelector('#harness-goal').value,goal);assert.equal(link.href.includes(goal),false);assert.equal(link.href.includes(fixture.syntheticKey),false);await fixture.close();
 }
 
@@ -68,7 +69,7 @@ async function unreachableClient(identity){
 
 async function incompatibleProtocol(identity){
  await open(identity,{bootstrapReply:data=>({...data,protocol:'qicheng-harness/0'}),releaseResponse:{status:200,body:release()}});await fixture.clickAndWait('start');await releaseSettled();
- assert.match(notice(),/插件连接协议不兼容/);assert.equal(e().requests.filter(item=>item.path.endsWith('/bootstrap')).length,1,'cold start stops retrying when the plugin explicitly reports an incompatible protocol');assert.equal(e().requests.some(item=>item.method==='POST'),false);assert.deepEqual(e().opens,['dsh://open']);await unchanged(1);await fixture.close();
+ assert.match(notice(),/插件连接协议不兼容/);assert.equal(e().requests.filter(item=>item.path==='/academy/v1/bootstrap').length,1,'cold start stops retrying when the plugin explicitly reports an incompatible protocol');assert.equal(e().requests.some(item=>item.method==='POST'),false);assert.deepEqual(e().opens,['dsh://open']);await unchanged(1);await fixture.close();
 }
 
 async function unavailableMetadata(identity){
@@ -83,8 +84,58 @@ async function unavailableMetadata(identity){
 }
 
 async function manualCheckOnlyReadsRelease(identity){
- await open(identity,{releaseResponse:{status:200,body:release()}});await fixture.clickAndWait('check-update');assert.match(notice(),/最新发布 0\.3\.0/);assert.match(notice(),/请连接本机客户端核对已安装版本/);assert.equal(e().releaseRequests.length,1);assert.deepEqual(e().requests,[]);assert.equal(e().cacheWrites,0);assert.equal((await e().cacheStore.list()).length,0);await unchanged();
- await fixture.clickAndWait('check-update');assert.equal(e().releaseRequests.length,2);assert.deepEqual(e().requests,[]);await unchanged();await fixture.close();
+ await open(identity,{releaseResponse:{status:200,body:release()}});await fixture.clickAndWait('check-update');assert.match(notice(),/最新发布 0\.3\.0/);assert.match(notice(),/检查更新可独立核对已安装版本/);assert.equal(e().releaseRequests.length,1);assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap']);assert.match(notice(),/当前插件不支持直接更新，需要手动安装一次0\.7\.0或更新版本/);assert.equal(e().cacheWrites,0);assert.equal((await e().cacheStore.list()).length,0);await unchanged();
+ await fixture.clickAndWait('check-update');assert.equal(e().releaseRequests.length,2);assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap','/academy/update/v1/bootstrap']);await unchanged();await fixture.close();
 }
 
-(async()=>{const identity=await Crypto.generateDeviceKeyPair();await compatibleOlderPlugin(identity);await sameVersionOlderCourse(identity);await legacyWithoutVersion(identity);await oldModelConfigCapability(identity);await oldPluginsWithoutCapability(identity);await updateBeforeConnecting(identity);await numericVersionComparisons(identity);await unreachableClient(identity);await incompatibleProtocol(identity);await unavailableMetadata(identity);await manualCheckOnlyReadsRelease(identity);process.stdout.write('PASS: update download is available before any client connection and after actual-shape legacy capability rejection; links bypass stale download HTML and carry only the original course, not goals or credentials; compatible explicit-capability plugins remain usable; input, model credentials and stored learner files retained.\nLIMIT: older releases and public metadata are explicit API fixtures; real old-to-new official Host upgrade has a separate opt-in runtime test.\n');})().catch(async error=>{process.stderr.write(String(error.stack||error)+'\n');await fixture.close().catch(()=>{});process.exitCode=1;});
+function updaterActor({installedVersion='0.7.0',targetVersion='0.8.0',busy=false,initial='idle',sequence=[],checkWait,applyFails=false}={}){
+ const info={state:initial,installedVersion,harnessVersion:'0.2.2-rc.5',targetVersion:null,releaseId:null,message:'',busy},calls={bootstrap:0,check:0,status:0,apply:[]},releaseId='b'.repeat(64),snapshot=()=>({...info});
+ return {info,calls,service:{
+  async bootstrap(){calls.bootstrap++;return snapshot();},
+  async check(){calls.check++;if(checkWait)await checkWait;Object.assign(info,{state:info.busy?'busy':info.installedVersion===targetVersion?'current':'available',targetVersion,releaseId});return snapshot();},
+  async apply(body){calls.apply.push({...body});if(applyFails)throw Error('Explicit synthetic installer rejection.');Object.assign(info,{state:'downloading'});return snapshot();},
+  async status(){calls.status++;if(sequence.length)Object.assign(info,sequence.shift());return snapshot();}
+ }};
+}
+function independentRequests(){
+ const requests=updateRequests();assert.ok(requests.length);
+ for(const request of requests){assert.equal(request.credentials,'omit');assert.equal(request.headers['x-academy-bridge'],undefined);assert.equal(request.headers.authorization,undefined);assert.equal(request.headers.cookie,undefined);assert.equal(JSON.stringify(request).includes(goal),false,'updating sends no learner goal');assert.equal(JSON.stringify(request).includes(fixture.syntheticKey),false,'updating sends no model Key');if(request.path===updatePath+'bootstrap'){assert.equal(request.headers['x-academy-update'],undefined);assert.equal(request.body,undefined);}else{assert.match(request.headers['x-academy-update'],/^[A-Za-z0-9_-]{43}$/);if(request.path===updatePath+'check')assert.deepEqual(request.body,{});if(request.path===updatePath+'status')assert.equal(request.body,undefined);if(request.path===updatePath+'apply'){assert.deepEqual(Object.keys(request.body).sort(),['releaseId','requestId']);assert.match(request.body.releaseId,/^[a-f0-9]{64}$/);assert.match(request.body.requestId,/^[a-f0-9-]{36}$/);}}}
+ const persisted=JSON.stringify([storage(e().w.localStorage),storage(e().w.sessionStorage)]);for(const data of e().updateBootstrapReplies){assert.equal(persisted.includes(data.updateToken),false,'independent updater tokens stay in memory');assert.equal(e().bootstrapReplies.some(course=>course.bridgeToken===data.updateToken),false,'update tokens never reuse the course connection credential');}
+}
+
+async function independentCheckSurvivesCourseFailure(identity){
+ let finish;const gate=new Promise(resolve=>{finish=resolve;}),actor=updaterActor({checkWait:gate});
+ await open(identity,{updateService:actor.service,bootstrapReply:data=>({...data,protocol:'qicheng-harness/0'}),releaseResponse:{status:200,body:release('0.8.0')}});
+ try{await fixture.clickAndWait('connect');assert.match(d().querySelector('[data-harness-error]').textContent,/连接协议不兼容/);await fixture.waitFor(()=>actor.calls.check===1,'independent update check runs despite course protocol failure');assert.match(notice(),/正在检查客户端更新/);assert.equal(d().querySelector(action('apply-update')),null);await unchanged();}finally{finish();}
+ await releaseSettled();assert.ok(d().querySelector(action('apply-update')));assert.match(notice(),/可直接更新学院插件 0\.8\.0/);assert.equal(e().requests.filter(item=>item.path.startsWith('/academy/v1/')&&item.method==='POST').length,0);independentRequests();await unchanged();await fixture.close();
+}
+
+async function directUpdateProgressAndCompletion(identity){
+ const actor=updaterActor({sequence:[{state:'installing'},{state:'completed',installedVersion:'0.8.0'}]});
+ await open(identity,{updateService:actor.service,bootstrapReply:installed('0.8.0'),releaseResponse:{status:200,body:release('0.8.0')}});await fixture.clickAndWait('check-update');
+ assert.equal(e().bootstrapReplies.length,0,'no course bootstrap, fingerprint or encrypted model grant is needed to find an update');assert.equal(e().requests.some(item=>item.path.startsWith('/academy/v1/')),false);assert.equal(actor.calls.check,1);assert.ok(d().querySelector(action('apply-update')));await unchanged();
+ e().clock.now+=16*60000;const apply=fixture.click('apply-update');apply.click();await fixture.settleInteraction();assert.equal(actor.calls.apply.length,1,'duplicate UI clicks do not start multiple installations');assert.equal(actor.calls.bootstrap,2,'an expired independent update credential renews without a course connection');assert.notEqual(e().updateBootstrapReplies[0].updateToken,e().updateBootstrapReplies[1].updateToken);assert.equal(d().querySelector('[data-harness-direct-update]').dataset.harnessUpdateState,'downloading');assert.match(notice(),/尚未完成更新/);assert.equal(d().querySelector(action('start')).disabled,true);assert.equal(d().querySelector(action('apply-update')),null);independentRequests();await unchanged();
+ await fixture.waitFor(()=>d().querySelector('[data-harness-direct-update]')?.dataset.harnessUpdateState==='installing','actual updater status advances to installing');assert.match(notice(),/正在安装学院插件/);assert.match(notice(),/尚未完成更新/);assert.equal(notice().includes('客户端已确认新版生效'),false);
+ await fixture.waitFor(()=>d().querySelector('[data-harness-direct-update]')?.dataset.harnessUpdateState==='completed','completion requires a real status reply');assert.match(notice(),/客户端已确认新版生效/);assert.equal(actor.calls.status,2);assert.equal(d().querySelector('#harness-goal').value,goal);assert.ok(Array.from(d().querySelectorAll(action('connect'))).some(node=>node.textContent==='重新连接客户端'));
+ await fixture.connect();await fixture.waitFor(()=>!d().querySelector(action('check-update')).disabled,'reconnecting finishes an independent current-version check');await unchanged();independentRequests();assert.equal(e().requests.some(item=>item.path==='/academy/v1/runs'&&item.method==='POST'),false,'reconnecting never submits a draft');await fixture.close();
+}
+
+async function restartIsNotCompletion(identity){
+ const actor=updaterActor({sequence:[{state:'restart_required'}]});await open(identity,{updateService:actor.service,releaseResponse:{status:200,body:release('0.8.0')}});await fixture.clickAndWait('check-update');await fixture.clickAndWait('apply-update');
+ await fixture.waitFor(()=>d().querySelector('[data-harness-direct-update]')?.dataset.harnessUpdateState==='restart_required','restart requirement is rendered');assert.match(notice(),/需要重启Harness后完成更新/);assert.match(notice(),/尚未确认新版已生效/);assert.equal(notice().includes('客户端已确认新版生效'),false);assert.equal(actor.calls.apply.length,1);assert.equal(actor.calls.status,1);assert.equal(d().querySelector(action('apply-update')),null);await unchanged();independentRequests();
+ Object.assign(actor.info,{state:'completed',installedVersion:'0.8.0'});await fixture.clickAndWait('check-update');assert.match(notice(),/本机学院插件已是最新版本/);assert.match(notice(),/已安装 0\.8\.0/);await unchanged();await fixture.close();
+}
+
+async function busyAndFailedUpdatesRemainActionable(identity){
+ const occupied=updaterActor({busy:true,initial:'busy'});await open(identity,{updateService:occupied.service,releaseResponse:{status:200,body:release('0.8.0')}});await fixture.clickAndWait('check-update');assert.match(notice(),/客户端忙碌，暂不能更新/);assert.equal(d().querySelector(action('apply-update')),null);assert.equal(occupied.calls.check,0,'a busy updater bootstrap is read only');assert.equal(updateRequests().some(item=>item.method==='POST'),false);independentRequests();await unchanged();await fixture.close();
+ const rejected=updaterActor({applyFails:true});await open(identity,{updateService:rejected.service,releaseResponse:{status:200,body:release('0.8.0')}});await fixture.clickAndWait('check-update');await fixture.clickAndWait('apply-update');assert.match(notice(),/尚未确认本机更新状态/);assert.match(notice(),/更新尚未完成/);assert.equal(d().querySelector(action('check-update')).disabled,false);assert.ok(d().querySelector('[data-harness-update-link]'));assert.equal(rejected.calls.status,0);assert.equal(notice().includes('客户端已确认新版生效'),false);await unchanged();independentRequests();await fixture.close();
+}
+
+async function photosAndNoModelSurviveUpdate(identity){
+ const bytes=Buffer.from([255,216,255,217]),sha=require('node:crypto').createHash('sha256').update(bytes).digest('hex'),actor=updaterActor({sequence:[{state:'completed',installedVersion:'0.8.0'}]});
+ await fixture.boot(identity,{courseId:'rental-home-setup',local:{'qicheng.agent-academy.v1':'PRESERVE_LEARNER'},session:{},updateService:actor.service,releaseResponse:{status:200,body:release('0.8.0')},preparePhotos:async files=>files.map(file=>({mime:'image/jpeg',base64:bytes.toString('base64'),sha256:sha,width:2,height:2,original:{name:file.name,size:bytes.length,sha256:sha}}))});fixture.goal(goal);
+ const input=d().querySelector('[data-harness-photos]');Object.defineProperty(input,'files',{configurable:true,value:[new File([bytes],'keep-room.jpg',{type:'image/jpeg'})]});input.dispatchEvent(new (e().w.Event)('change',{bubbles:true}));await fixture.waitFor(()=>d().querySelectorAll('[data-harness-photo]').length===1,'a real source-photo selection is kept in the draft');const caption=d().querySelector('[data-harness-photo-caption]');caption.value='保留房间照片的尺寸说明';caption.dispatchEvent(new (e().w.Event)('input',{bubbles:true}));assert.equal(d().querySelector(action('start')).disabled,true,'there is deliberately no model configuration');
+ await fixture.clickAndWait('check-update');assert.ok(d().querySelector(action('apply-update')),'updating does not need a model configuration');await fixture.clickAndWait('apply-update');await fixture.waitFor(()=>d().querySelector('[data-harness-direct-update]')?.dataset.harnessUpdateState==='completed','photo draft update completes');assert.equal(d().querySelector('#harness-goal').value,goal);assert.equal(d().querySelectorAll('[data-harness-photo]').length,1);assert.equal(d().querySelector('[data-harness-photo-caption]').value,'保留房间照片的尺寸说明');assert.match(d().querySelector('[data-harness-photo] strong').textContent,/keep-room\.jpg/);assert.equal(e().requests.some(item=>item.path.startsWith('/academy/v1/')),false);independentRequests();await fixture.protectedRecords();await fixture.close();
+}
+
+(async()=>{const identity=await Crypto.generateDeviceKeyPair();await compatibleOlderPlugin(identity);await sameVersionOlderCourse(identity);await legacyWithoutVersion(identity);await oldModelConfigCapability(identity);await oldPluginsWithoutCapability(identity);await updateBeforeConnecting(identity);await numericVersionComparisons(identity);await unreachableClient(identity);await incompatibleProtocol(identity);await unavailableMetadata(identity);await manualCheckOnlyReadsRelease(identity);await independentCheckSurvivesCourseFailure(identity);await directUpdateProgressAndCompletion(identity);await restartIsNotCompletion(identity);await busyAndFailedUpdatesRemainActionable(identity);await photosAndNoModelSurviveUpdate(identity);process.stdout.write('PASS: independent updater HTTP/token/CORS-PNA works despite an incompatible course connection, with no model configuration or learner data transfer; explicit apply and status polling distinguish download/install/restart/completion, deduplicate clicks, retain goals/photos/captions and reconnect safely; busy and failed installs remain actionable; legacy plugins require one manual 0.7+ install; manual download links and original learning data retained.\nLIMIT: update installation and release replies are explicit service fixtures; real official Host replacement has a separate opt-in runtime test.\n');})().catch(async error=>{process.stderr.write(String(error.stack||error)+'\n');await fixture.close().catch(()=>{});process.exitCode=1;});

@@ -21,7 +21,7 @@ function serverURL(raw){const u=new URL(raw);if(u.username||u.password||u.search
 const wait=(ms,signal)=>new Promise(resolve=>{const timer=setTimeout(done,ms);function done(){clearTimeout(timer);signal?.removeEventListener('abort',done);resolve();}signal?.addEventListener('abort',done,{once:true});if(signal?.aborted)done();});
 
 export class AcademyCoordinator {
-  #crypto;#getCourse;#fetch;#launch;#stop;#readEvents;#held=new Map();#taskErrors=new Map();#busy=false;#controller;#changed;#error='';#state;#now;
+  #crypto;#getCourse;#fetch;#launch;#stop;#readEvents;#held=new Map();#taskErrors=new Map();#busy=false;#controller;#changed;#error='';#state;#now;#updating=false;
   constructor({baseURL,stateDirectory,stateStore,workspaceRoot,cryptoAPI,getCourse,launchSession,stopSession=async()=>{},readSessionEvents=async()=>[],onChange=()=>{},fetchImpl=fetch,clock=Date.now,targetRuntime='0.2.2-rc.5',packageVersion='0.3.0'}){
     if(!['0.2.3-alpha.3','0.2.2-rc.5'].includes(targetRuntime))throw Error('未验证的Harness运行版本。');this.targetRuntime=targetRuntime;this.packageVersion=packageVersion;this.baseURL=serverURL(baseURL);this.workspaceRoot=path.resolve(workspaceRoot);this.#state=stateStore||new DeviceState(stateDirectory);this.#crypto=cryptoAPI;this.#getCourse=getCourse;this.#fetch=fetchImpl;this.#launch=launchSession;this.#stop=stopSession;this.#readEvents=readSessionEvents;this.#changed=onChange;this.#now=clock;this.vault=new RunVault(clock);
   }
@@ -65,6 +65,8 @@ export class AcademyCoordinator {
     return this.currentModelForSession(sessionId);
   }
   readiness(){return {ready:[...this.#held.values()].some(v=>this.vault.has(v.run.id)&&v.mapping.started===true&&v.runtimeReady===true&&!terminal.has(v.status)),version:this.packageVersion,runtime:this.targetRuntime};}
+  updateBusy(){return this.#busy||[...this.#held.values()].some(h=>h.modelBusy||h.syncing||h.status==='preparing');}
+  pauseForUpdate(value){this.#updating=value===true;}
   async pair(code,name='我的学院客户端',address){
     if(typeof code!=='string'||!code.trim()||code.length>100||typeof name!=='string'||name.length>100)throw Error('请输入Web显示的有效配对码。');
     const previous=this.baseURL,next=address?serverURL(address):previous;if(this.#state.credential()&&next!==previous)throw Error('这台客户端已绑定其它服务，请先在原Web解除配对。');this.baseURL=next;
@@ -97,6 +99,7 @@ export class AcademyCoordinator {
     if(!h.mapping.started)for(const item of materials||[]){try{await putMaterial(h.directory,item,undefined,{policy:h.course.inputPolicy,secrets:this.vault.knownSecrets()});}catch(e){if(e.code!=='EEXIST')throw e;}}
   }
   async #claim(task){
+    if(this.#updating)throw Error('学院插件正在更新，请更新完成后再开始或续做。');
     const run=task.run,course=this.#course(run,task.course),mapping=await this.#state.ensureRun(run);
     if(mapping.started&&mapping.lastGrantId===task.envelope?.metadata?.grantId&&!this.vault.has(run.id))throw Error('本机上次运行已结束，请在Web续做以重新授权；原会话保留。');
     const claimed=await this.#request('/runs/'+run.id+'/claim',{method:'POST',body:{claimId:mapping.claimId}});this.#course(claimed.run,claimed.course);
@@ -114,9 +117,9 @@ export class AcademyCoordinator {
   }
   safeError(error){const raw=String(error?.message||'实战处理未完成。');if(this.vault.knownSecrets().some(s=>raw.includes(s))||raw.includes(this.#state.credential())&&this.#state.credential())return '实战处理失败，敏感诊断已隐藏。';return raw.slice(0,500);}
   async pollOnce(){
-    if(this.#busy||!this.#state.credential())return;this.#busy=true;
+    if(this.#busy||this.#updating||!this.#state.credential())return;this.#busy=true;
     try{
-      const {tasks}=await this.#request('/device/tasks');if(!Array.isArray(tasks)||tasks.length>100)throw Error('学院任务清单无效。');
+      const {tasks}=await this.#request('/device/tasks');if(this.#updating)return;if(!Array.isArray(tasks)||tasks.length>100)throw Error('学院任务清单无效。');
       const visible=new Set([...tasks.map(task=>task.run?.id),...this.#held.keys()]);for(const id of this.#taskErrors.keys())if(!visible.has(id))this.#taskErrors.delete(id);
       // An old grant or course mismatch belongs to that run. It must not stop
       // later valid tasks in this device's queue or weaken their own admission.

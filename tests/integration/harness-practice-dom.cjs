@@ -15,14 +15,14 @@ const action=name=>'[data-harness-action="'+name+'"]',hash=bytes=>createHash('sh
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 let env;
 async function waitFor(predicate,label){for(let i=0;i<600;i++){if(await predicate())return;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('Local Harness DOM timeout: '+label+'; '+env?.w?.document.querySelector('#main')?.textContent.slice(-1000));}
-async function startServer(identity,{courseIds}={}){
+async function startServer(identity,{courseIds,updateService}={}){
  const directory=await fsp.mkdtemp(path.join(os.tmpdir(),'academy-local-dom-')),clock={now:Date.now()},localBridge={deviceId:randomUUID(),deviceToken:randomBytes(32).toString('base64url'),name:'Explicit local device API fixture',publicKeyJwk:identity.publicKeyJwk,fingerprint:identity.fingerprint};
- const server=createServer({dataDir:directory,staticRoot:repo,origins:[webOrigin],localBridge,modelConfigVersion:3,now:()=>clock.now,...(courseIds?{courseIds}:{})});await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});await server.coordinator.ready;
+ const server=createServer({dataDir:directory,staticRoot:repo,origins:[webOrigin],localBridge,modelConfigVersion:3,now:()=>clock.now,...(courseIds?{courseIds}:{}),...(updateService?{updateService}:{})});await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});await server.coordinator.ready;
  return {directory,clock,localBridge,server,origin:'http://127.0.0.1:'+server.address().port,identity};
 }
-async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,session,actualApp=false,lnaDenied=false,dropStartResponse=false,bootstrapFailures=0,start401=false,courseId='personal-site-delivery',courseIds,preparePhotos,cacheReadBarrier,bootstrapReply,releaseResponse}={}){
- const state=serverState||await startServer(identity,{courseIds}),requests=[],releaseRequests=[],errors=[],downloads=[],opens=[],toasts=[],bootstrapReplies=[];
- env={...state,indexedDB,requests,releaseRequests,errors,downloads,opens,toasts,bootstrapReplies,w:null,dom:null,ui:null,online:true,lnaDenied,selectedMaterials:clone(materials),cacheWrites:0,cacheReadsCompleted:0,modelSettings:0,dropped:false,actualApp,bootstrapFailures,start401};
+async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,session,actualApp=false,lnaDenied=false,dropStartResponse=false,bootstrapFailures=0,start401=false,courseId='personal-site-delivery',courseIds,preparePhotos,cacheReadBarrier,bootstrapReply,releaseResponse,updateService}={}){
+ const state=serverState||await startServer(identity,{courseIds,updateService}),requests=[],releaseRequests=[],errors=[],downloads=[],opens=[],toasts=[],bootstrapReplies=[],updateBootstrapReplies=[];
+ env={...state,indexedDB,requests,releaseRequests,errors,downloads,opens,toasts,bootstrapReplies,updateBootstrapReplies,w:null,dom:null,ui:null,online:true,lnaDenied,selectedMaterials:clone(materials),cacheWrites:0,cacheReadsCompleted:0,modelSettings:0,dropped:false,actualApp,bootstrapFailures,start401};
  const virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',error=>{if(!/navigation|scroll/i.test(error.message))errors.push(error.message);});
  const seedLocal=local||{...oldRecords,[modelKey]:JSON.stringify(model)},seedSession=session||{[modelKey]:syntheticKey};
  const configure=w=>{
@@ -51,14 +51,15 @@ async function boot(identity,{serverState,indexedDB=new IDB.IDBFactory(),local,s
    assert.equal(target.origin,state.origin,'local practice never calls a model endpoint or an unrecognized service');headers.set('Origin',webOrigin);
    const request={path:target.pathname,method:init.method||'GET',body:typeof init.body==='string'?JSON.parse(init.body):undefined,headers:Object.fromEntries(headers),credentials:init.credentials};requests.push(request);
    if(!env.online||env.lnaDenied)throw new TypeError('Explicit synthetic LNA or local network refusal.');
-   if(request.path.endsWith('/bootstrap')&&env.bootstrapFailures>0){env.bootstrapFailures--;throw new TypeError('Explicit fixture: the client local listener has not started yet.');}
-   if(headers.has('X-Academy-Bridge')||init.method==='POST'){
-    const preflight=await globalThis.fetch(target,{method:'OPTIONS',headers:{Origin:webOrigin,'Access-Control-Request-Method':request.method,'Access-Control-Request-Headers':headers.has('X-Academy-Bridge')?'content-type,x-academy-bridge':'content-type','Access-Control-Request-Private-Network':'true'}});
+   if(request.path==='/academy/v1/bootstrap'&&env.bootstrapFailures>0){env.bootstrapFailures--;throw new TypeError('Explicit fixture: the client local listener has not started yet.');}
+   if(headers.has('X-Academy-Bridge')||headers.has('X-Academy-Update')||init.method==='POST'){
+    const preflight=await globalThis.fetch(target,{method:'OPTIONS',headers:{Origin:webOrigin,'Access-Control-Request-Method':request.method,'Access-Control-Request-Headers':headers.has('X-Academy-Update')?'content-type,x-academy-update':headers.has('X-Academy-Bridge')?'content-type,x-academy-bridge':'content-type','Access-Control-Request-Private-Network':'true'}});
     assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),webOrigin);assert.equal(preflight.headers.get('access-control-allow-private-network'),'true');
    }
    if(env.start401&&request.path==='/academy/v1/runs'&&request.method==='POST'){env.start401=false;headers.set('X-Academy-Bridge','invalid-token-for-real-401');}
    let response=await globalThis.fetch(target,{...init,headers});assert.equal(response.headers.get('access-control-allow-origin'),webOrigin);assert.equal(response.headers.has('set-cookie'),false,'the local bridge never creates a browser Cookie');
-   if(request.path.endsWith('/bootstrap')&&response.ok){let data=await response.clone().json();if(bootstrapReply){data=bootstrapReply(data);response=new Response(JSON.stringify(data),{status:response.status,headers:response.headers});}bootstrapReplies.push(data);}
+   if(request.path==='/academy/v1/bootstrap'&&response.ok){let data=await response.clone().json();if(bootstrapReply){data=bootstrapReply(data);response=new Response(JSON.stringify(data),{status:response.status,headers:response.headers});}bootstrapReplies.push(data);}
+   if(request.path==='/academy/update/v1/bootstrap'&&response.ok)updateBootstrapReplies.push(await response.clone().json());
    if(dropStartResponse&&!env.dropped&&request.path==='/academy/v1/runs'&&request.method==='POST'&&response.ok){env.dropped=true;await response.arrayBuffer();throw Error('Explicit response loss after actual commit.');}
    return response;
   };

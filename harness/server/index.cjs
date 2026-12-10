@@ -7,7 +7,7 @@ const fsp=require('node:fs/promises');
 const path=require('node:path');
 const V=require('./validation.cjs');
 const {createStore,inside}=require('./store.cjs');
-const PREFIX='/academy/v1',LEGACY_COOKIE='academy_learner',COOKIE_MAX_AGE=365*24*60*60;
+const PREFIX='/academy/v1',UPDATE_PREFIX='/academy/update/v1',UPDATE_PROTOCOL='qicheng-academy-update/1',LEGACY_COOKIE='academy_learner',COOKIE_MAX_AGE=365*24*60*60;
 const token=()=>crypto.randomBytes(32).toString('base64url');
 const id=()=>crypto.randomUUID();
 const clone=value=>structuredClone(value);
@@ -18,6 +18,8 @@ const constantEqual=(a,b)=>{if(typeof a!=='string'||typeof b!=='string')return f
 function createServer(options={}){
   if(options.secureCookies!==undefined&&typeof options.secureCookies!=='boolean')throw new Error('secureCookies 必须是明确布尔选项。');
   const localMode=options.localBridge!==undefined,bridgeTokenMs=options.bridgeTokenMs??15*60000;
+  const updateService=options.updateService;
+  if(updateService!==undefined&&(!updateService||['bootstrap','status','check','apply'].some(method=>typeof updateService[method]!=='function')||updateService.blocksCourseRequests!==undefined&&typeof updateService.blocksCourseRequests!=='function'))throw new Error('本机更新服务必须提供完整的更新接口。');
   const versions={};for(const key of ['pluginVersion','harnessVersion'])if(options[key]!==undefined){if(typeof options[key]!=='string'||options[key].length>100||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(options[key]))throw new Error('插件或Harness版本元数据无效。');versions[key]=options[key];}
   if(options.modelConfigVersion!==undefined){if(options.modelConfigVersion!==3)throw new Error('模型配置能力版本无效。');versions.modelConfigVersion=3;}
   let localDevice;
@@ -50,7 +52,7 @@ function createServer(options={}){
   // Expose initialization through coordinator.ready and await it in every HTTP
   // request; a failed disk write never becomes a successful local bootstrap.
   ready.catch(()=>{});
-  const pairAttempts=new Map(),bridgeTokens=new Map();let server;
+  const pairAttempts=new Map(),bridgeTokens=new Map(),updateTokens=new Map();let server;
   function allowedOrigins(){const values=[...configured],address=server.address();if(!localMode&&address&&typeof address==='object'){const host=address.address.includes(':')?'['+address.address+']':address.address;values.push('http://'+host+':'+address.port);}return values;}
   function localHost(req){if(!localMode)return;const address=server.address();if(!address||typeof address==='string'||address.address!=='127.0.0.1')V.fail(503,'local_bind_required','本机桥必须只监听127.0.0.1。');if(req.headers.host!=='127.0.0.1:'+address.port||req.rawHeaders.filter((value,index)=>index%2===0&&value.toLowerCase()==='host').length!==1)V.fail(421,'host_denied','请求的Host不属于此本机桥。');}
   function origin(req,res,required=false){
@@ -81,6 +83,25 @@ function createServer(options={}){
       const permit=bridgeTokens.get(V.hash(credential));if(!permit||permit.origin!==req.headers.origin)V.fail(401,'bridge_token_invalid','本机网页授权无效，请重新连接客户端。');if(permit.expiresAt<=now()){bridgeTokens.delete(V.hash(credential));V.fail(401,'bridge_token_expired','本机网页授权已过期，请重新连接客户端。');}return store.state.learners[bridgeIdentity.ownerId];
     }
     const value=learner(req);if(mutation&&!constantEqual(value.csrfToken,req.headers['x-academy-csrf']))V.fail(403,'csrf_denied','学习会话校验未通过，请刷新课程页面。');return value;
+  }
+  async function handleUpdate(req,res,route,body){
+    if(!localMode||!updateService)V.fail(404,'update_unavailable','此插件尚未提供网页更新功能，请下载并安装新版学院插件。');
+    origin(req,res,true);
+    if(route==='/bootstrap'&&req.method==='GET'){
+      for(const [key,permit]of updateTokens)if(permit.expiresAt<=now())updateTokens.delete(key);while(updateTokens.size>=512)updateTokens.delete(updateTokens.keys().next().value);
+      const info=await updateService.bootstrap(),credential=token(),expiresAt=now()+bridgeTokenMs;updateTokens.set(V.hash(credential),{origin:req.headers.origin,expiresAt});
+      return {...info,protocol:UPDATE_PROTOCOL,updaterVersion:1,updateToken:credential,tokenExpiresAt:stamp(expiresAt)};
+    }
+    const credential=req.headers['x-academy-update'];if(typeof credential!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(credential))V.fail(401,'update_token_required','请先检查本机更新功能以取得短期更新授权。');
+    const permit=updateTokens.get(V.hash(credential));if(!permit||permit.origin!==req.headers.origin)V.fail(401,'update_token_invalid','本机更新授权无效，请重新检查更新。');if(permit.expiresAt<=now()){updateTokens.delete(V.hash(credential));V.fail(401,'update_token_expired','本机更新授权已过期，请重新检查更新。');}
+    if(route==='/status'&&req.method==='GET')return updateService.status();
+    if(route==='/check'&&req.method==='POST'){V.fields(body,[]);return updateService.check();}
+    if(route==='/apply'&&req.method==='POST'){
+      V.fields(body,['requestId','releaseId']);const requestId=V.uuid(body.requestId);if(typeof body.releaseId!=='string'||!/^[a-f0-9]{64}$/.test(body.releaseId))V.fail(400,'invalid_update_release','更新版本标识无效，请重新检查更新。');
+      return updateService.apply({requestId,releaseId:body.releaseId});
+    }
+    if(['/bootstrap','/status','/check','/apply'].includes(route))V.fail(405,'method_not_allowed','此更新接口不支持该请求方法。');
+    V.fail(404,'update_not_found','此更新接口不存在。');
   }
   function device(req){
     const match=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(String(req.headers.authorization||''));if(!match)V.fail(401,'device_required','需要已配对设备的访问凭据。');
@@ -140,7 +161,7 @@ function createServer(options={}){
     }
     if(route==='/devices'&&method==='GET'){const owner=browser(req,res);return {devices:Object.values(store.state.devices).filter(value=>value.ownerId===owner.id).map(deviceProjection)};}
     if(route==='/runs'&&method==='POST'){
-      const owner=browser(req,res,true);V.fields(body,['requestId','courseId','courseVersion','deviceId','goal','materials','envelope']);V.identifier(body.requestId);V.identifier(body.courseId);V.identifier(body.courseVersion);V.identifier(body.deviceId);V.text(body.goal,4000,1);
+      const owner=browser(req,res,true);if(localMode&&updateService?.blocksCourseRequests?.()===true)V.fail(409,'update_in_progress','学院插件正在更新，请更新完成后再开始或续做。');V.fields(body,['requestId','courseId','courseVersion','deviceId','goal','materials','envelope']);V.identifier(body.requestId);V.identifier(body.courseId);V.identifier(body.courseVersion);V.identifier(body.deviceId);V.text(body.goal,4000,1);
       const key=owner.id+':'+body.requestId,digest=V.digest(body),previous=store.state.requests[key];
       if(previous){if(previous.digest!==digest)V.fail(409,'idempotency_conflict','相同请求编号不能用于不同的运行内容。');return {run:publicRun(ownerRun(previous.runId,owner))};}
       const c=course(body.courseId);if(c.version!==body.courseVersion)V.fail(409,'course_version_mismatch','课程版本已更新，请重新载入课程再开始。');const value=store.state.devices[body.deviceId];if(!value||value.ownerId!==owner.id||value.status!=='confirmed')V.fail(403,'device_unavailable','请先确认属于当前学员的设备公钥。');
@@ -165,6 +186,7 @@ function createServer(options={}){
       if(action==='cancel'){
         V.fields(body,[]);if(run.cancelRequested)return {run:publicRun(run)};run.cancelRequested=true;run.status=!run.lease?'cancelled':'cancel_requested';run.updatedAt=stamp(now());await saveRun(run);return {run:publicRun(run)};
       }
+      if(localMode&&updateService?.blocksCourseRequests?.()===true)V.fail(409,'update_in_progress','学院插件正在更新，请更新完成后再开始或续做。');
       V.fields(body,['envelope']);if(run.cancelRequested)V.fail(409,'run_closed','此运行已取消，不能用新授权重开。');
       const value=store.state.devices[run.deviceId],encrypted=V.envelope(body.envelope,{runId:run.id,courseId:run.courseId,courseVersion:run.courseVersion,deviceId:run.deviceId,fingerprint:value.fingerprint},now()),grantId=encrypted.metadata.grantId,digest=V.digest(encrypted);
       if(run.grants[grantId]){if(run.envelope.metadata.grantId===grantId&&run.grants[grantId]===digest)return {run:publicRun(run)};V.fail(409,'authorization_replay','旧授权不能覆盖当前授权，请生成新的授权编号。');}
@@ -214,17 +236,20 @@ function createServer(options={}){
   }
   server=http.createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+    let responseProtocol=V.PROTOCOL;
     try{
-      await ready;localHost(req);const pathname=new URL(req.url,'http://local.invalid').pathname;if(!pathname.startsWith(PREFIX+'/')&&pathname!==PREFIX){await staticFile(req,res);return;}
+      await ready;localHost(req);const pathname=new URL(req.url,'http://local.invalid').pathname,updating=pathname===UPDATE_PREFIX||pathname.startsWith(UPDATE_PREFIX+'/');if(updating)responseProtocol=UPDATE_PROTOCOL;if(!updating&&!pathname.startsWith(PREFIX+'/')&&pathname!==PREFIX){await staticFile(req,res);return;}
       res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");origin(req,res);
-      if(req.method==='OPTIONS'){origin(req,res,true);res.statusCode=204;res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Academy-CSRF, X-Academy-Bridge, Authorization');if(localMode&&req.headers['access-control-request-private-network']==='true')res.setHeader('Access-Control-Allow-Private-Network','true');res.end();return;}
-      const route=pathname.slice(PREFIX.length),body=req.method==='POST'?await readBody(req,route.endsWith('/submissions')?34*1024*1024:route==='/runs'?V.LIMITS.materialRequestBytes:2*1024*1024):null;
-      const result=await store.serial(()=>handle(req,res,route,body));
+      if(req.method==='OPTIONS'){origin(req,res,true);res.statusCode=204;res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Academy-CSRF, X-Academy-Bridge, X-Academy-Update, Authorization');if(localMode&&req.headers['access-control-request-private-network']==='true')res.setHeader('Access-Control-Allow-Private-Network','true');res.end();return;}
+      const route=pathname.slice(updating?UPDATE_PREFIX.length:PREFIX.length),body=req.method==='POST'?await readBody(req,updating?4096:route.endsWith('/submissions')?34*1024*1024:route==='/runs'?V.LIMITS.materialRequestBytes:2*1024*1024):null;
+      // Update downloads and Host replacement run outside the course store queue;
+      // status and existing bridge requests must remain available while checking.
+      const result=updating?await handleUpdate(req,res,route,body):await store.serial(()=>handle(req,res,route,body));
       if(result.raw){res.statusCode=200;res.setHeader('Content-Type','application/octet-stream');res.setHeader('Content-Disposition',"attachment; filename=\"artifact\"; filename*=UTF-8''"+encodeURIComponent(result.artifact.path.split('/').at(-1)).replace(/['()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase()));res.setHeader('Content-Length',result.raw.length);res.end(result.raw);return;}
       res.statusCode=200;res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(result));
-    }catch(error){if(res.headersSent){res.destroy();return;}const known=error instanceof V.HttpError;res.statusCode=known?error.status:500;res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify({protocol:V.PROTOCOL,error:{code:known?error.code:'internal_error',message:known?error.message:'协调器暂时无法完成操作，已有记录保持不变。'}}));}
+    }catch(error){if(res.headersSent){res.destroy();return;}const known=error instanceof V.HttpError;res.statusCode=known?error.status:500;res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify({protocol:responseProtocol,error:{code:known?error.code:'internal_error',message:known?error.message:'协调器暂时无法完成操作，已有记录保持不变。'}}));}
   });
-  server.on('close',()=>bridgeTokens.clear());
+  server.on('close',()=>{bridgeTokens.clear();updateTokens.clear();});
   server.coordinator={dataDir:store.directory,idle:()=>store.idle(),ready,protocol:V.PROTOCOL,...(localMode?{mode:'local',bridgeId:bridgeIdentity.bridgeId,ownerId:bridgeIdentity.ownerId,deviceId:localDevice.id}:{mode:'remote'})};return server;
 }
 function readBody(req,limit){
