@@ -7,7 +7,7 @@ const Crypto=require('../../harness-crypto.js'),Courses=require('../../harness-c
 const fixture=require('./harness-practice-dom.cjs');
 const course=Courses.getCourse('personal-site-delivery'),action=name=>'[data-harness-action="'+name+'"]';
 const e=()=>fixture.getEnvironment(),d=()=>e().w.document,notice=()=>d().querySelector('[data-harness-plugin-update]').textContent;
-const release=(version='0.3.0')=>({schemaVersion:1,pluginVersion:version,harnessVersion:'0.2.2-rc.5',file:'qicheng-harness-academy-'+version+'-dsh-0.2.2-rc.5-offline.zip',size:4416266,sha256:'a'.repeat(64)});
+const release=(version='0.3.0')=>({schemaVersion:1,pluginVersion:version,harnessVersion:'0.3.0-rc.4',file:'qicheng-harness-academy-'+version+'-dsh-0.3.0-rc.4-offline.zip',size:4416266,sha256:'a'.repeat(64)});
 const installed=pluginVersion=>data=>({...data,pluginVersion});
 const updatePath='/academy/update/v1/',updateRequests=()=>e().requests.filter(item=>item.path.startsWith(updatePath));
 const goal='保留这份正在输入的网站目标，更新检查后继续。';
@@ -18,7 +18,7 @@ async function unchanged(expectedOpens=0){
  if(starts.length){const grants=JSON.parse(currentLocal['qicheng.harness.model-grants.v1']);assert.deepEqual(Object.keys(grants).sort(),starts.map(item=>item.body.envelope.metadata.runId).sort(),'only actual starts record their nonsecret applied model choice');for(const value of Object.values(grants)){assert.equal(JSON.parse(value).model,fixture.model.model);assert.equal(value.includes(fixture.syntheticKey),false);}delete currentLocal['qicheng.harness.model-grants.v1'];}
  assert.deepEqual(currentLocal,e().localBefore);assert.deepEqual(storage(e().w.sessionStorage),e().sessionBefore);await fixture.protectedRecords();
  assert.equal(e().downloads.length,0);assert.equal(e().opens.length,expectedOpens);assert.equal(e().modelSettings,0);
- const link=d().querySelector('[data-harness-update-link]');assert.ok(link);const target=new URL(link.href);assert.equal(target.origin,fixture.webOrigin);assert.equal(target.pathname,'/downloads/');assert.equal(target.searchParams.get('v'),'plugin-update-20261210-1','update bypasses a cached download document');assert.equal(target.searchParams.get('from'),course.id);assert.equal(target.hash,'#update');assert.equal(link.target,'_blank','opening update help keeps the current draft tab open');assert.equal(link.rel,'noopener noreferrer');assert.equal(link.hasAttribute('aria-disabled'),false);assert.equal(link.href.includes(fixture.syntheticKey),false);
+ const link=d().querySelector('[data-harness-update-link]');assert.ok(link);const target=new URL(link.href);assert.equal(target.origin,fixture.webOrigin);assert.equal(target.pathname,'/downloads/');assert.equal(target.searchParams.get('v'),'harness-rc4-20261218-1','update bypasses a cached download document');assert.equal(target.searchParams.get('from'),course.id);assert.equal(target.hash,'#update');assert.equal(link.target,'_blank','opening update help keeps the current draft tab open');assert.equal(link.rel,'noopener noreferrer');assert.equal(link.hasAttribute('aria-disabled'),false);assert.equal(link.href.includes(fixture.syntheticKey),false);
 }
 async function open(identity,options={}){await fixture.boot(identity,options);fixture.goal(goal);fixture.carry();assert.equal(e().requests.length,0);assert.equal(e().releaseRequests.length,0);}
 async function releaseSettled(){await fixture.waitFor(()=>!d().querySelector(action('check-update')).disabled,'public release check finished');assert.equal(e().releaseRequests.length,1);}
@@ -54,7 +54,7 @@ async function oldPluginsWithoutCapability(identity){
 async function updateBeforeConnecting(identity){
  await fixture.boot(identity,{courseId:'rental-home-setup',lnaDenied:true,releaseResponse:{status:200,body:release('0.6.0')}});fixture.goal(goal);
  assert.match(notice(),/更新插件无需先连接客户端/);await fixture.clickAndWait('check-update');assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap'],'checking updates probes its independent updater, never a course connection');
- const link=d().querySelector('[data-harness-update-link]'),target=new URL(link.href);assert.equal(target.searchParams.get('from'),'rental-home-setup');assert.equal(target.searchParams.get('release'),'0.6.0');assert.equal(target.searchParams.get('v'),'plugin-update-20261210-1');assert.equal(target.hash,'#update');assert.match(link.textContent,/无需连接/);assert.equal(d().querySelector('#harness-goal').value,goal);assert.equal(link.href.includes(goal),false);assert.equal(link.href.includes(fixture.syntheticKey),false);await fixture.close();
+ const link=d().querySelector('[data-harness-update-link]'),target=new URL(link.href);assert.equal(target.searchParams.get('from'),'rental-home-setup');assert.equal(target.searchParams.get('release'),'0.6.0');assert.equal(target.searchParams.get('v'),'harness-rc4-20261218-1');assert.equal(target.hash,'#update');assert.match(link.textContent,/无需连接/);assert.equal(d().querySelector('#harness-goal').value,goal);assert.equal(link.href.includes(goal),false);assert.equal(link.href.includes(fixture.syntheticKey),false);await fixture.close();
 }
 
 async function numericVersionComparisons(identity){
@@ -84,12 +84,12 @@ async function unavailableMetadata(identity){
 }
 
 async function manualCheckOnlyReadsRelease(identity){
- await open(identity,{releaseResponse:{status:200,body:release()}});await fixture.clickAndWait('check-update');assert.match(notice(),/最新发布 0\.3\.0/);assert.match(notice(),/检查更新可独立核对已安装版本/);assert.equal(e().releaseRequests.length,1);assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap']);assert.match(notice(),/当前插件不支持直接更新，需要手动安装一次0\.7\.0或更新版本/);assert.equal(e().cacheWrites,0);assert.equal((await e().cacheStore.list()).length,0);await unchanged();
+ await open(identity,{releaseResponse:{status:200,body:release()}});await fixture.clickAndWait('check-update');assert.match(notice(),/最新发布 0\.3\.0/);assert.match(notice(),/检查更新可独立核对已安装版本/);assert.equal(e().releaseRequests.length,1);assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap']);assert.match(notice(),/当前插件不支持直接更新，请手动安装适配当前Harness的最新版完整包/);assert.equal(e().cacheWrites,0);assert.equal((await e().cacheStore.list()).length,0);await unchanged();
  await fixture.clickAndWait('check-update');assert.equal(e().releaseRequests.length,2);assert.deepEqual(e().requests.map(item=>item.path),['/academy/update/v1/bootstrap','/academy/update/v1/bootstrap']);await unchanged();await fixture.close();
 }
 
 function updaterActor({installedVersion='0.7.0',targetVersion='0.8.0',busy=false,initial='idle',sequence=[],checkWait,applyFails=false,restartAvailable,restartMessage}={}){
- const info={state:initial,installedVersion,harnessVersion:'0.2.2-rc.5',targetVersion:null,releaseId:null,message:'',busy,...(restartAvailable===undefined?{}:{restartAvailable}),...(restartMessage===undefined?{}:{restartMessage})},calls={bootstrap:0,check:0,status:0,apply:[],restart:[]},releaseId='b'.repeat(64),snapshot=()=>({...info});
+ const info={state:initial,installedVersion,harnessVersion:'0.3.0-rc.4',targetVersion:null,releaseId:null,message:'',busy,...(restartAvailable===undefined?{}:{restartAvailable}),...(restartMessage===undefined?{}:{restartMessage})},calls={bootstrap:0,check:0,status:0,apply:[],restart:[]},releaseId='b'.repeat(64),snapshot=()=>({...info});
  return {info,calls,service:{
   async bootstrap(){calls.bootstrap++;return snapshot();},
   async check(){calls.check++;if(checkWait)await checkWait;Object.assign(info,{state:info.busy?'busy':info.installedVersion===targetVersion?'current':'available',targetVersion,releaseId});return snapshot();},

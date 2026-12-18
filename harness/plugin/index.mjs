@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
+import {Context} from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import {AcademyCoordinator} from './core/coordinator.mjs';
 import {startLocalBridge,DEFAULT_WEB_ORIGINS} from './core/local-bridge.mjs';
@@ -34,7 +35,7 @@ export const Config=z.object({
 export async function apply(ctx,config){
   const stateRoot=config.stateDirectory||path.join(process.env.DSH_HOME||path.join(os.homedir(),'.dsh'),'qicheng-academy');
   const transport=config.transport||'local';let bridge=null,coordinator;
-  const root=ctx.root||ctx,updateLock=Symbol.for('qicheng.academy.update-lock'),updateCoordinator=Symbol.for('qicheng.academy.update-coordinator');
+  const root=ctx[Context.root],updateLock=Symbol.for('qicheng.academy.update-lock'),updateCoordinator=Symbol.for('qicheng.academy.update-coordinator');
   const busy=()=>coordinator?.updateBusy()===true||ctx.agents.list().some(agent=>agent.status!=='idle');
   const restarter=await createDesktopRestarter({directory:path.join(stateRoot,'updates'),isBusy:busy}).initialize();
   const updater=await new AcademySelfUpdate({directory:path.join(stateRoot,'updates'),installedVersion:packageManifest.version,runtime:targetRuntime,isBusy:busy,restarter,setLocked:value=>{root[updateLock]=value;(root[updateCoordinator]||coordinator)?.pauseForUpdate(value);},install:async(archive,expected)=>{

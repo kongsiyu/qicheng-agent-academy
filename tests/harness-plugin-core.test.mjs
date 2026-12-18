@@ -29,6 +29,12 @@ async function fixture(t,{launchBarrier,getCourse=Courses.getCourse}={}){
   return {directory,server,web,envelope,start,makeCoordinator,launches,stops,captured,get coordinator(){return coordinator;}};
 }
 
+test('the coordinator admits only the audited rc.4 Host and reports the current plugin version',()=>{
+  const options={baseURL:'https://academy.invalid',workspaceRoot:os.tmpdir(),stateStore:{}};
+  const coordinator=new AcademyCoordinator(options);assert.equal(coordinator.targetRuntime,'0.3.0-rc.4');assert.equal(coordinator.packageVersion,'0.10.1');
+  for(const targetRuntime of ['0.2.2-rc.5','0.2.3-alpha.3','0.3.0-rc.3','0.3.0-rc.5','0.3.0','>=0.3.0-rc.4'])assert.throws(()=>new AcademyCoordinator({...options,targetRuntime}),/未验证的Harness运行版本/);
+});
+
 test('real pairing confirmation, task claim, private RSA decrypt and exact session/purpose/teaching admission',async t=>{
   const f=await fixture(t),run=await f.start(),c=f.coordinator,view=c.publicState().runs[0],options=requestOptions(view.sessionId);
   assert.equal(f.launches.length,1);assert.equal(f.launches[0].course.instructionHash,course.instructionHash);assert.equal(f.launches[0].renewal,false);assert.equal(c.vault.authorize(options).config.key,secret);
