@@ -6,7 +6,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
-const versions={'0.2.3-alpha.3':{cordis:'4.2.0-alpha.2',schema:'3.20.0-alpha.2'},'0.2.2-rc.5':{cordis:'~4.1.0',schema:'~3.19.0'}},version=process.argv[2],destination=process.argv[3];if(!versions[version]||!destination)throw Error('Usage: node package-for-runtime.mjs <0.2.3-alpha.3|0.2.2-rc.5> /absolute/artifact/output');
+const versions={'0.3.0-rc.4':{cordis:'~4.2.1',schema:'~3.20.1'}},version=process.argv[2],destination=process.argv[3];if(!versions[version]||!destination)throw Error('Usage: node package-for-runtime.mjs <0.3.0-rc.4> /absolute/artifact/output');
 const source=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),directory=await fs.mkdtemp(path.join(os.tmpdir(),'qicheng-dsh-package-'));await fs.cp(source,directory,{recursive:true,filter:p=>!p.split(path.sep).includes('node_modules')&&!p.endsWith('.tgz')});
 try{
   const manifest=JSON.parse(await fs.readFile(path.join(directory,'package.json'),'utf8'));manifest.engines.dsh=version;manifest.peerDependencies['@deepseek-ai/cordis']=versions[version].cordis;manifest.peerDependencies['@deepseek-ai/schemastery']=versions[version].schema;

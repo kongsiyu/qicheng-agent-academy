@@ -24,17 +24,17 @@ test('running-app detection ignores only this installer process and refuses the 
   const win=Installer.installationAt('C:\\工具\\DeepSeek Harness.exe',{platform:'win32'});assert.equal(Installer.applicationIsRunning(win,'"DeepSeek Harness.exe","101","Console","1","10 K"\r\n"DeepSeek Harness.exe","202","Console","1","20 K"',101),true);assert.equal(Installer.applicationIsRunning(win,'"DeepSeek Harness.exe","101","Console","1","10 K"',101),false);
 });
 
-test('the archive checksum and exact runtime manifest are checked before any client/profile command',async t=>{
-  const f=await fixture(t);assert.equal((await Installer.loadManifest(f.kit)).archive,path.join(f.kit,f.manifest.pluginFile));await fs.appendFile(path.join(f.kit,f.manifest.pluginFile),'corrupt');let reached=false;
+test('the rc.4 archive checksum and exact runtime manifest are checked before any client/profile command',async t=>{
+  assert.equal(Installer.RUNTIME,'0.3.0-rc.4');const f=await fixture(t);assert.equal((await Installer.loadManifest(f.kit)).archive,path.join(f.kit,f.manifest.pluginFile));await fs.appendFile(path.join(f.kit,f.manifest.pluginFile),'corrupt');let reached=false;
   await assert.rejects(Installer.install({kitDirectory:f.kit,home:f.home,installation:f.installation,execute:async()=>{reached=true;}}),error=>error.code==='CHECKSUM');assert.equal(reached,false);
-  await fs.writeFile(path.join(f.kit,'release-manifest.json'),JSON.stringify({...f.manifest,runtime:'0.2.3-alpha.3'}));await assert.rejects(Installer.loadManifest(f.kit),error=>error.code==='MANIFEST');
+  for(const runtime of ['0.2.2-rc.5','0.3.0-rc.3','0.3.0-rc.5','0.3.0']){await fs.writeFile(path.join(f.kit,'release-manifest.json'),JSON.stringify({...f.manifest,runtime}));await assert.rejects(Installer.loadManifest(f.kit),error=>error.code==='MANIFEST'&&error.message.includes('0.3.0-rc.4'));}
   await fs.writeFile(path.join(f.kit,'release-manifest.json'),JSON.stringify({...f.manifest,pluginFile:'../other.tgz'}));await assert.rejects(Installer.loadManifest(f.kit),error=>error.code==='MANIFEST');
 });
 
 test('a running or wrong-version client is rejected before altering even an initialized profile',async t=>{
   const f=await fixture(t),before=await fs.readFile(path.join(f.profile,'package.json'),'utf8');let commands=[];
   const running=async command=>{commands.push(command);return {code:0,output:'999 '+f.installation.executable};};await assert.rejects(Installer.install({kitDirectory:f.kit,home:f.home,installation:f.installation,execute:running}),error=>error.code==='APP_RUNNING');assert.equal(commands.length,1);
-  commands=[];const wrong=async command=>{commands.push(command);return command.args.includes('--version')?{code:0,output:'0.2.3-alpha.3\n'}:{code:0,output:''};};await assert.rejects(Installer.install({kitDirectory:f.kit,home:f.home,installation:f.installation,execute:wrong}),error=>error.code==='VERSION');assert.equal(commands.length,2);assert.equal(await fs.readFile(path.join(f.profile,'package.json'),'utf8'),before);assert.equal((await fs.readdir(f.profile)).includes('.academy-install-backups'),false);
+  for(const runtime of ['0.2.2-rc.5','0.3.0-rc.3','0.3.0-rc.5','0.3.0']){commands=[];const wrong=async command=>{commands.push(command);return command.args.includes('--version')?{code:0,output:runtime+'\n'}:{code:0,output:''};};await assert.rejects(Installer.install({kitDirectory:f.kit,home:f.home,installation:f.installation,execute:wrong}),error=>error.code==='VERSION'&&error.message.includes('0.3.0-rc.4'));assert.equal(commands.length,2);}assert.equal(await fs.readFile(path.join(f.profile,'package.json'),'utf8'),before);assert.equal((await fs.readdir(f.profile)).includes('.academy-install-backups'),false);
 });
 
 test('an empty home receives the real first-launch instruction instead of a fabricated Desktop profile',async t=>{

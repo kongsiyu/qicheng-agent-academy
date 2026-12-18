@@ -1,4 +1,4 @@
-/* Build the rc.5 Academy release without runtime npm dependencies. The Host
+/* Build the rc.4 Academy release without runtime npm dependencies. The Host
  * supplies its own shared services; only private protocol/browser code is
  * bundled. Run with audited installed dependencies, never an implicit install. */
 import fs from 'node:fs/promises';
@@ -14,8 +14,8 @@ const source=path.resolve(import.meta.dirname,'..'),destination=options.output,d
 const esbuild=await import(pathToFileURL(path.join(options['build-tools'],'esbuild/lib/main.js')));
 if(esbuild.version!=='0.27.3')throw Error('Audited build tool must be esbuild 0.27.3');
 const original=JSON.parse(await fs.readFile(path.join(source,'package.json'),'utf8'));
-const runtime='0.2.2-rc.5',version=original.version;
-if(!/^\d+\.\d+\.\d+$/.test(version)||original.engines.dsh!==runtime)throw Error('Offline release needs a stable package version and the audited rc.5 Host');
+const runtime='0.3.0-rc.4',version=original.version;
+if(!/^\d+\.\d+\.\d+$/.test(version)||original.engines.dsh!==runtime)throw Error('Offline release needs a stable package version and the audited rc.4 Host');
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'qicheng-offline-'));
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const privateDsh=new Set(['@deepseek-ai/dsh-browser-use','@deepseek-ai/dsh-experimental-browser-use-playwright-mcp','@deepseek-ai/dsh-experimental-browser-use-runtime']);
@@ -48,7 +48,7 @@ try{
     }
   }
   const copied=['@playwright/mcp','playwright','playwright-core'];
-  for(const name of copied){const input=path.join(deps,name),p=await addPackage(input),out=path.join(stage,'runtime/node_modules',name);await fs.mkdir(path.dirname(out),{recursive:true});await fs.cp(input,out,{recursive:true,filter:file=>!path.relative(input,file).split(path.sep).includes('node_modules')});for(const file of await files(out))p.files.add(path.relative(out,file));}
+  for(const name of copied){const input=await fs.realpath(path.join(deps,name)),p=await addPackage(input),out=path.join(stage,'runtime/node_modules',name);await fs.mkdir(path.dirname(out),{recursive:true});await fs.cp(input,out,{recursive:true,filter:file=>!path.relative(input,file).split(path.sep).includes('node_modules')});for(const file of await files(out))p.files.add(path.relative(out,file));}
   const expectedPlaywright='1.63.0-alpha-2026-08-31';for(const name of ['playwright','playwright-core']){const p=await addPackage(path.join(deps,name));if(p.manifest.version!==expectedPlaywright)throw Error('Wrong '+name+' version');}
   if((await addPackage(path.join(deps,'@playwright/mcp'))).manifest.version!=='0.0.80')throw Error('Wrong Playwright MCP version');
   let yaml=await fs.readFile(path.join(stage,'cordis.patch.yml'),'utf8');yaml=yaml.replaceAll("name: '@deepseek-ai/dsh-browser-use'","name: '@qicheng/dsh-academy/browser-registry'");await fs.writeFile(path.join(stage,'cordis.patch.yml'),yaml);
@@ -57,7 +57,7 @@ try{
   const releaseFiles=original.files.filter(file=>file!=='patches'&&file!=='scripts/apply-welcome-patch.mjs');
   await fs.rm(path.join(stage,'patches'),{recursive:true,force:true});await fs.rm(path.join(stage,'scripts/apply-welcome-patch.mjs'),{force:true});
   const manifest={...original,version,exports:{...original.exports,'./browser-registry':'./browser-registry.mjs'},files:[...releaseFiles,'browser-registry.mjs','runtime','licenses','THIRD_PARTY_NOTICES.md','offline-build.json'],engines:{...original.engines,dsh:runtime},dependencies:{},peerDependencies:{}};
-  for(const name of new Set([...Object.keys(original.peerDependencies),...externals])){manifest.peerDependencies[name]=name==='@deepseek-ai/cordis'?'~4.1.0':name==='@deepseek-ai/schemastery'?'~3.19.0':runtime;}
+  for(const name of new Set([...Object.keys(original.peerDependencies),...externals])){manifest.peerDependencies[name]=name==='@deepseek-ai/cordis'?'~4.2.1':name==='@deepseek-ai/schemastery'?'~3.20.1':runtime;}
   // Peers belong to the Host registry. Never download or duplicate them into a
   // profile, including pnpm's automatic peer installation default.
   manifest.peerDependenciesMeta=Object.fromEntries(Object.keys(manifest.peerDependencies).map(name=>[name,{optional:true}]));
@@ -69,8 +69,8 @@ try{
     // including nested bundled vendor notices, without its dependency tree.
     for(const file of await files(p.directory)){const relative=path.relative(p.directory,file);if(relative.split(path.sep).includes('node_modules'))continue;if(!/(^|\/)(?:license[^/]*|notice[^/]*|copying[^/]*|third[_-]?party[_-]?notices[^/]*(?:\/.*)?)$/i.test(relative)&&!/[.]LICENSE$/i.test(relative))continue;await fs.mkdir(path.dirname(path.join(licenseDir,relative)),{recursive:true});await fs.copyFile(file,path.join(licenseDir,relative));evidence.push({file:'licenses/'+folder+'/'+relative,sha256:sha(await fs.readFile(file))});}
     let sourceURL;
-    if(key.startsWith('@deepseek-ai/'))sourceURL='https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/LICENSE';
-    else if(key.startsWith('@earendil-works/'))sourceURL='https://github.com/earendil-works/pi/blob/v1.8.0/LICENSE';
+    if(key.startsWith('@deepseek-ai/'))sourceURL='https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/LICENSE';
+    else if(key.startsWith('@earendil-works/'))sourceURL='https://github.com/earendil-works/pi/blob/v1.9.0/LICENSE';
     if(sourceURL){const file=key.startsWith('@deepseek-ai/')?'deepseek-LICENSE':'pi-LICENSE',bytes=await fs.readFile(path.join(source,'scripts/licenses',file));await fs.writeFile(path.join(licenseDir,'UPSTREAM-LICENSE'),bytes);evidence.push({file:'licenses/'+folder+'/UPSTREAM-LICENSE',sha256:sha(bytes),sourceURL});}
     if(!evidence.length)throw Error('Missing actual license evidence '+key);
     await fs.copyFile(path.join(p.directory,'package.json'),path.join(licenseDir,'package.json'));
@@ -86,7 +86,7 @@ try{
   // pnpm normalizes root manifest formatting/key order while packing. Verify
   // that manifest structurally; every other installed payload uses exact bytes.
   const payloadFiles=[];for(const file of await files(stage)){const relative=path.relative(stage,file);if(relative==='package.json')continue;const bytes=await fs.readFile(file);payloadFiles.push({path:relative,bytes:bytes.length,sha256:sha(bytes)});}
-  const build={schemaVersion:1,packageName:manifest.name,packageVersion:version,runtime,offline:true,builder:{name:'esbuild',version:esbuild.version,minify:false,legalComments:'eof'},sharedHostPeers:manifest.peerDependencies,relocations,sourceHashes,packages:inventory,audit,payloadFiles,packageManifest:manifest,browserPrerequisite:'An existing supported Chrome, Edge or Chromium installation; browser binaries are not included.',testedPlatform:'darwin-arm64',platformBoundary:'No OS-native code is included. Complete Desktop/browser validation is macOS ARM only. Native Windows regression tests separately exercise installer discovery and local bridge startup/restart, not the complete official GUI or course flow. Linux is not claimed as tested.'};
+  const build={schemaVersion:1,packageName:manifest.name,packageVersion:version,runtime,offline:true,builder:{name:'esbuild',version:esbuild.version,minify:false,legalComments:'eof'},sharedHostPeers:manifest.peerDependencies,relocations,sourceHashes,packages:inventory,audit,payloadFiles,packageManifest:manifest,browserPrerequisite:'An existing supported Chrome, Edge or Chromium installation; browser binaries are not included.',testedPlatform:'darwin-arm64',platformBoundary:'No OS-native code is included. This release is verified with the isolated official CLI/web Host on macOS ARM. Native Windows historical regression tests separately exercise installer discovery and local bridge startup/restart, not the current official GUI or complete course flow. Linux is not claimed as tested.'};
   await fs.writeFile(path.join(stage,'offline-build.json'),JSON.stringify(build,null,2)+'\n');
   await fs.mkdir(destination,{recursive:true});await run('pnpm',['pack','--pack-destination',destination],stage);
   const tarball=path.join(destination,'qicheng-dsh-academy-'+version+'.tgz'),bytes=await fs.readFile(tarball),hash=sha(bytes),pluginFile='qicheng-dsh-academy-'+version+'-dsh-'+runtime+'-offline-'+hash.slice(0,12)+'.tgz';await fs.rename(tarball,path.join(destination,pluginFile));
